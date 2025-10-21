@@ -7,6 +7,7 @@
 #include <math.h>
 #include <string.h>
 #include <fcntl.h>
+#include <mkl.h>
 #if defined _WIN32
     #include "win.h"
 #else
@@ -182,6 +183,7 @@ void free_transformer(Transformer* t) {
 void rmsnorm(float* o, float* x, float* weight, int size) {
     // calculate sum of squares
     float ss = 0.0f;
+    #pragma omp parallel for reduction(+:ss) //Parallelized - Erwin
     for (int j = 0; j < size; j++) {
         ss += x[j] * x[j];
     }
@@ -189,6 +191,7 @@ void rmsnorm(float* o, float* x, float* weight, int size) {
     ss += 1e-5f;
     ss = 1.0f / sqrtf(ss);
     // normalize and scale
+    #pragma omp parallel for //Parallelized - Erwin
     for (int j = 0; j < size; j++) {
         o[j] = weight[j] * (ss * x[j]);
     }
@@ -197,6 +200,7 @@ void rmsnorm(float* o, float* x, float* weight, int size) {
 void softmax(float* x, int size) {
     // find max value (for numerical stability)
     float max_val = x[0];
+    #pragma omp parallel for reduction(max:max_val) //Parallelized - Erwin
     for (int i = 1; i < size; i++) {
         if (x[i] > max_val) {
             max_val = x[i];
@@ -204,17 +208,19 @@ void softmax(float* x, int size) {
     }
     // exp and sum
     float sum = 0.0f;
+    #pragma omp parallel for reduction(+:sum) //Parallelized - Erwin
     for (int i = 0; i < size; i++) {
         x[i] = expf(x[i] - max_val);
         sum += x[i];
     }
     // normalize
+    #pragma omp parallel for //Parallelized - Erwin
     for (int i = 0; i < size; i++) {
         x[i] /= sum;
     }
 }
 
-void matmul(float* xout, float* x, float* w, int n, int d) {
+/*void matmul(float* xout, float* x, float* w, int n, int d) {
     // W (d,n) @ x (n,) -> xout (d,)
     // by far the most amount of time is spent inside this little function
     int i;
@@ -226,6 +232,25 @@ void matmul(float* xout, float* x, float* w, int n, int d) {
         }
         xout[i] = val;
     }
+}*/
+
+void matmul(float* xout, const float* x, const float* w, int n, int d) {
+    // W (d,n) @ x (n,) -> xout (d,)
+    // row-major storage
+    cblas_sgemv(
+        CblasRowMajor,   // your data is row-major
+        CblasNoTrans,    // W is not transposed
+        d,               // number of rows of W
+        n,               // number of cols of W
+        1.0f,            // alpha
+        w,               // pointer to W
+        n,               // leading dimension of W (number of columns in row-major)
+        x,               // input vector
+        1,               // stride of input vector
+        0.0f,            // beta
+        xout,            // output vector
+        1                // stride of output vector
+    );
 }
 
 float* forward(Transformer* transformer, int token, int pos) {
@@ -243,7 +268,13 @@ float* forward(Transformer* transformer, int token, int pos) {
 
     // copy the token embedding into x
     float* content_row = w->token_embedding_table + token * dim;
-    memcpy(x, content_row, dim*sizeof(*x));
+    //memcpy(x, content_row, dim*sizeof(*x));
+
+    //Loop instead of memcpy - Erwin
+    #pragma omp parallel for
+    for (int i = 0; i < dim; i++) {
+        x[i] = content_row[i];
+    }
 
     // forward all the layers
     for(unsigned long long l = 0; l < p->n_layers; l++) {
@@ -262,6 +293,7 @@ float* forward(Transformer* transformer, int token, int pos) {
         matmul(s->v, s->xb, w->wv + l*dim*kv_dim, dim, kv_dim);
 
         // RoPE relative positional encoding: complex-valued rotate q and k in each head
+        /*
         for (int i = 0; i < dim; i+=2) {
             int head_dim = i % head_size;
             float freq = 1.0f / powf(10000.0f, head_dim / (float)head_size);
@@ -276,7 +308,39 @@ float* forward(Transformer* transformer, int token, int pos) {
                 vec[i]   = v0 * fcr - v1 * fci;
                 vec[i+1] = v0 * fci + v1 * fcr;
             }
+        }*/
+
+        //Better Optimized and parallelized RoPE - Erwin
+        // RoPE relative positional encoding: complex-valued rotate q and k in each head
+
+        // Precompute cos/sin values for all possible head_dim values - since powf, cosf, and sinf are expensive
+        float *cos_table = malloc(head_size * sizeof(float));
+        float *sin_table = malloc(head_size * sizeof(float));
+        for (int h = 0; h < head_size; h++) {
+            float freq = 1.0f / powf(10000.0f, h / (float)head_size);
+            float val = pos * freq;
+            cos_table[h] = cosf(val);
+            sin_table[h] = sinf(val);
         }
+
+        #pragma omp parallel for //Parallelized
+        for (int i = 0; i < dim; i += 2) {
+            int head_dim = i % head_size;
+            float fcr = cos_table[head_dim];
+            float fci = sin_table[head_dim];
+            int rotn = i < kv_dim ? 2 : 1; // how many vectors? 2 = q & k, 1 = q only
+            for (int v = 0; v < rotn; v++) {
+                float* vec = v == 0 ? s->q : s->k; // the vector to rotate (query or key)
+                float v0 = vec[i];
+                float v1 = vec[i+1];
+                vec[i]   = v0 * fcr - v1 * fci;
+                vec[i+1] = v0 * fci + v1 * fcr;
+            }
+        }
+
+        free(cos_table);
+        free(sin_table);
+
 
         // multihead attention. iterate over all heads
         int h;
@@ -286,6 +350,8 @@ float* forward(Transformer* transformer, int token, int pos) {
             float* q = s->q + h * head_size;
             // attention scores for this head
             float* att = s->att + h * p->seq_len;
+
+            float inv_sqrt_head = 1.0f / sqrtf(head_size);
             // iterate over all timesteps, including the current one
             for (int t = 0; t <= pos; t++) {
                 // get the key vector for this head and at this timestep
@@ -295,9 +361,9 @@ float* forward(Transformer* transformer, int token, int pos) {
                 for (int i = 0; i < head_size; i++) {
                     score += q[i] * k[i];
                 }
-                score /= sqrtf(head_size);
+                //score /= sqrtf(head_size);
                 // save the score to the attention buffer
-                att[t] = score;
+                att[t] = score * inv_sqrt_head;
             }
 
             // softmax the scores to get attention weights, from 0..pos inclusively
@@ -305,8 +371,13 @@ float* forward(Transformer* transformer, int token, int pos) {
 
             // weighted sum of the values, store back into xb
             float* xb = s->xb + h * head_size;
-            memset(xb, 0, head_size * sizeof(float));
-            for (int t = 0; t <= pos; t++) {
+            //memset(xb, 0, head_size * sizeof(float)); // Check and replace by loops
+            //Loop version of memset - Erwin
+            for (int i = 0; i < head_size; i++) {
+                xb[i] = 0.0f;
+            }
+
+            /*for (int t = 0; t <= pos; t++) {
                 // get the value vector for this head and at this timestep
                 float* v = s->value_cache + loff + t * kv_dim + (h / kv_mul) * head_size;
                 // get the attention weight for this timestep
@@ -315,6 +386,18 @@ float* forward(Transformer* transformer, int token, int pos) {
                 for (int i = 0; i < head_size; i++) {
                     xb[i] += a * v[i];
                 }
+            }*/
+
+            //Reduced write contention - Erwin
+            for (int i =0; i < head_size; i++) {
+                float sum = 0.0f;
+                for (int t = 0; t <= pos; t++) {
+                    // get the value vector for this head and at this timestep
+                    float* v = s->value_cache + loff + t * kv_dim + (h / kv_mul) * head_size;
+                    sum += att[t] * v[i];
+                }
+                // accumulate the weighted value into xb
+                xb[i] = sum;
             }
         }
 
@@ -322,6 +405,7 @@ float* forward(Transformer* transformer, int token, int pos) {
         matmul(s->xb2, s->xb, w->wo + l*dim*dim, dim, dim);
 
         // residual connection back into x
+        #pragma omp parallel for //Parallelized - Erwin
         for (int i = 0; i < dim; i++) {
             x[i] += s->xb2[i];
         }
@@ -335,6 +419,7 @@ float* forward(Transformer* transformer, int token, int pos) {
         matmul(s->hb2, s->xb, w->w3 + l*dim*hidden_dim, dim, hidden_dim);
 
         // SwiGLU non-linearity
+        #pragma omp parallel for //Parallelized - Erwin - to do
         for (int i = 0; i < hidden_dim; i++) {
             float val = s->hb[i];
             // silu(x)=x*σ(x), where σ(x) is the logistic sigmoid
@@ -348,6 +433,7 @@ float* forward(Transformer* transformer, int token, int pos) {
         matmul(s->xb, s->hb, w->w2 + l*dim*hidden_dim, hidden_dim, dim);
 
         // residual connection
+        #pragma omp parallel for //Parallelized - Erwin
         for (int i = 0; i < dim; i++) {
             x[i] += s->xb[i];
         }
@@ -457,6 +543,7 @@ void encode(Tokenizer* t, char *text, int8_t bos, int8_t eos, int *tokens, int *
     if (t->sorted_vocab == NULL) {
         // lazily malloc and sort the vocabulary
         t->sorted_vocab = malloc(t->vocab_size * sizeof(TokenIndex));
+        #pragma omp parallel for //Parallelised - Erwin
         for (int i = 0; i < t->vocab_size; i++) {
             t->sorted_vocab[i].str = t->vocab[i];
             t->sorted_vocab[i].id = i;
@@ -696,6 +783,7 @@ int sample(Sampler* sampler, float* logits) {
         next = sample_argmax(logits, sampler->vocab_size);
     } else {
         // apply the temperature to the logits
+        #pragma omp parallel for //Parallelized - Erwin
         for (int q=0; q<sampler->vocab_size; q++) { logits[q] /= sampler->temperature; }
         // apply softmax to the logits to get the probabilities for next token
         softmax(logits, sampler->vocab_size);
