@@ -78,22 +78,29 @@ typedef struct {
 void malloc_run_state(RunState* s, Config* p) {
     // we calloc instead of malloc to keep valgrind happy
     int kv_dim = (p->dim * p->n_kv_heads) / p->n_heads;
-    s->x = calloc(p->dim, sizeof(float));
-    s->xb = calloc(p->dim, sizeof(float));
-    s->xb2 = calloc(p->dim, sizeof(float));
-    s->hb = calloc(p->hidden_dim, sizeof(float));
-    s->hb2 = calloc(p->hidden_dim, sizeof(float));
-    s->q = calloc(p->dim, sizeof(float));
-    s->key_cache = calloc(p->n_layers * p->seq_len * kv_dim, sizeof(float));
-    s->value_cache = calloc(p->n_layers * p->seq_len * kv_dim, sizeof(float));
-    s->att = calloc(p->n_heads * p->seq_len, sizeof(float));
-    s->logits = calloc(p->vocab_size, sizeof(float));
-    // ensure all mallocs went fine
-    if (!s->x || !s->xb || !s->xb2 || !s->hb || !s->hb2 || !s->q
-     || !s->key_cache || !s->value_cache || !s->att || !s->logits) {
-        fprintf(stderr, "malloc failed!\n");
-        exit(EXIT_FAILURE);
-    }
+    
+    // Use system page size for optimal alignment
+    size_t page_size = sysconf(_SC_PAGESIZE);
+
+    #define ALLOC_PAGE_ALIGNED(ptr, size) \
+        if (posix_memalign((void**)&(ptr), page_size, (size) * sizeof(float)) != 0) { \
+            fprintf(stderr, "posix_memalign failed for " #ptr "\n"); \
+            exit(EXIT_FAILURE); \
+        }
+    
+        ALLOC_PAGE_ALIGNED(s->x, p->dim);
+        ALLOC_PAGE_ALIGNED(s->xb, p->dim);
+        ALLOC_PAGE_ALIGNED(s->xb2, p->dim);
+        ALLOC_PAGE_ALIGNED(s->hb, p->hidden_dim);
+        ALLOC_PAGE_ALIGNED(s->hb2, p->hidden_dim);
+        ALLOC_PAGE_ALIGNED(s->q, p->dim);
+        ALLOC_PAGE_ALIGNED(s->key_cache, p->n_layers * p->seq_len * kv_dim);
+        ALLOC_PAGE_ALIGNED(s->value_cache, p->n_layers * p->seq_len * kv_dim);
+        ALLOC_PAGE_ALIGNED(s->att, p->n_heads * p->seq_len);
+        ALLOC_PAGE_ALIGNED(s->logits, p->vocab_size);
+
+    #undef ALLOC_PAGE_ALIGNED
+
 }
 
 void free_run_state(RunState* s) {
@@ -200,7 +207,6 @@ void rmsnorm(float* o, float* x, float* weight, int size) {
 void softmax(float* x, int size) {
     // find max value (for numerical stability)
     float max_val = x[0];
-    #pragma omp parallel for reduction(max:max_val) //Parallelized - Erwin
     for (int i = 1; i < size; i++) {
         if (x[i] > max_val) {
             max_val = x[i];
@@ -208,50 +214,50 @@ void softmax(float* x, int size) {
     }
     // exp and sum
     float sum = 0.0f;
-    #pragma omp parallel for reduction(+:sum) //Parallelized - Erwin
     for (int i = 0; i < size; i++) {
         x[i] = expf(x[i] - max_val);
         sum += x[i];
     }
+    sum = 1.0f / sum;
     // normalize
-    #pragma omp parallel for //Parallelized - Erwin
     for (int i = 0; i < size; i++) {
-        x[i] /= sum;
+        x[i] *= sum;
     }
 }
 
-/*void matmul(float* xout, float* x, float* w, int n, int d) {
+void matmul(float* xout, float* x, float* w, int n, int d) {
     // W (d,n) @ x (n,) -> xout (d,)
     // by far the most amount of time is spent inside this little function
-    int i;
-    #pragma omp parallel for private(i)
-    for (i = 0; i < d; i++) {
+    #pragma omp parallel for
+    for (int i = 0; i < d; i++) {
         float val = 0.0f;
         for (int j = 0; j < n; j++) {
             val += w[i * n + j] * x[j];
         }
         xout[i] = val;
     }
-}*/
-
-void matmul(float* xout, const float* x, const float* w, int n, int d) {
-    // W (d,n) @ x (n,) -> xout (d,)
-    // row-major storage
-    cblas_sgemv(
-        CblasRowMajor,   // your data is row-major
-        CblasNoTrans,    // W is not transposed
-        d,               // number of rows of W
-        n,               // number of cols of W
-        1.0f,            // alpha
-        w,               // pointer to W
-        n,               // leading dimension of W (number of columns in row-major)
-        x,               // input vector
-        1,               // stride of input vector
-        0.0f,            // beta
-        xout,            // output vector
-        1                // stride of output vector
-    );
 }
+
+// void matmul(float* xout, const float* x, const float* w, int n, int d) {
+//     // W (d,n) @ x (n,) -> xout (d,)
+//     // row-major storage
+//     // This function is called by a singl thread so it must tbe parallelized
+//     //Remember to generate graphs
+//     cblas_sgemv(
+//         CblasRowMajor,   // your data is row-major
+//         CblasNoTrans,    // W is not transposed
+//         d,               // number of rows of W
+//         n,               // number of cols of W
+//         1.0f,            // alpha
+//         w,               // pointer to W
+//         n,               // leading dimension of W (number of columns in row-major)
+//         x,               // input vector
+//         1,               // stride of input vector
+//         0.0f,            // beta
+//         xout,            // output vector
+//         1                // stride of output vector
+//     );
+// }
 
 float* forward(Transformer* transformer, int token, int pos) {
 
@@ -276,6 +282,11 @@ float* forward(Transformer* transformer, int token, int pos) {
         x[i] = content_row[i];
     }
 
+
+    //add malloc here
+    float cos_table[head_size];
+    float sin_table[head_size];
+
     // forward all the layers
     for(unsigned long long l = 0; l < p->n_layers; l++) {
 
@@ -293,29 +304,11 @@ float* forward(Transformer* transformer, int token, int pos) {
         matmul(s->v, s->xb, w->wv + l*dim*kv_dim, dim, kv_dim);
 
         // RoPE relative positional encoding: complex-valued rotate q and k in each head
-        /*
-        for (int i = 0; i < dim; i+=2) {
-            int head_dim = i % head_size;
-            float freq = 1.0f / powf(10000.0f, head_dim / (float)head_size);
-            float val = pos * freq;
-            float fcr = cosf(val);
-            float fci = sinf(val);
-            int rotn = i < kv_dim ? 2 : 1; // how many vectors? 2 = q & k, 1 = q only
-            for (int v = 0; v < rotn; v++) {
-                float* vec = v == 0 ? s->q : s->k; // the vector to rotate (query or key)
-                float v0 = vec[i];
-                float v1 = vec[i+1];
-                vec[i]   = v0 * fcr - v1 * fci;
-                vec[i+1] = v0 * fci + v1 * fcr;
-            }
-        }*/
-
         //Better Optimized and parallelized RoPE - Erwin
         // RoPE relative positional encoding: complex-valued rotate q and k in each head
 
         // Precompute cos/sin values for all possible head_dim values - since powf, cosf, and sinf are expensive
-        float *cos_table = malloc(head_size * sizeof(float));
-        float *sin_table = malloc(head_size * sizeof(float));
+        #pragma omp parallel for //Parallelized - Erwin 
         for (int h = 0; h < head_size; h++) {
             float freq = 1.0f / powf(10000.0f, h / (float)head_size);
             float val = pos * freq;
@@ -338,24 +331,29 @@ float* forward(Transformer* transformer, int token, int pos) {
             }
         }
 
-        free(cos_table);
-        free(sin_table);
 
-
+        float inv_sqrt_head = 1.0f / sqrtf(head_size);
         // multihead attention. iterate over all heads
-        int h;
-        #pragma omp parallel for private(h)
-        for (h = 0; h < p->n_heads; h++) {
+
+        
+        
+        #pragma omp parallel for
+        for (int h = 0; h < p->n_heads; h++) {
             // get the query vector for this head
             float* q = s->q + h * head_size;
             // attention scores for this head
             float* att = s->att + h * p->seq_len;
 
-            float inv_sqrt_head = 1.0f / sqrtf(head_size);
+            int keyValueHead = h / kv_mul;
+            
+            mkl_set_num_threads_local(1);
+
+            //This loop can be rewritten with mkl
+
             // iterate over all timesteps, including the current one
             for (int t = 0; t <= pos; t++) {
                 // get the key vector for this head and at this timestep
-                float* k = s->key_cache + loff + t * kv_dim + (h / kv_mul) * head_size;
+                float* k = s->key_cache + loff + t * kv_dim + keyValueHead * head_size;
                 // calculate the attention score as the dot product of q and k
                 float score = 0.0f;
                 for (int i = 0; i < head_size; i++) {
@@ -366,16 +364,28 @@ float* forward(Transformer* transformer, int token, int pos) {
                 att[t] = score * inv_sqrt_head;
             }
 
+            // float* K_start = s->key_cache + loff + keyValueHead * head_size;
+
+            // //This function is called multiple times by multiple threads simultaneously so needs to be called seq
+            // cblas_sgemv(CblasRowMajor,       // Storage order
+            // CblasNoTrans,        // Matrix K is used as is (rows=time, cols=head_size)
+            // pos + 1,             // M: Number of rows (timesteps/context length)
+            // head_size,           // N: Number of columns (vector size)
+            // inv_sqrt_head,       // alpha: Scaling factor (1/sqrt(head_size))
+            // K_start,             // A: Pointer to the Key Matrix (K)
+            // kv_dim,              // lda: Leading dimension/stride between time steps
+            // q,                   // X: The Query vector (q)
+            // 1,                   // incX: Stride for q
+            // 0.0f,                // beta: Set to 0.0f to overwrite 'att'
+            // att,                 // Y: Result vector (att)
+            // 1);                  // incY: Stride for att
+
             // softmax the scores to get attention weights, from 0..pos inclusively
             softmax(att, pos + 1);
 
             // weighted sum of the values, store back into xb
             float* xb = s->xb + h * head_size;
-            //memset(xb, 0, head_size * sizeof(float)); // Check and replace by loops
-            //Loop version of memset - Erwin
-            for (int i = 0; i < head_size; i++) {
-                xb[i] = 0.0f;
-            }
+            memset(xb, 0, head_size * sizeof(float)); // Check and replace by loops
 
             /*for (int t = 0; t <= pos; t++) {
                 // get the value vector for this head and at this timestep
@@ -393,13 +403,30 @@ float* forward(Transformer* transformer, int token, int pos) {
                 float sum = 0.0f;
                 for (int t = 0; t <= pos; t++) {
                     // get the value vector for this head and at this timestep
-                    float* v = s->value_cache + loff + t * kv_dim + (h / kv_mul) * head_size;
+                    float* v = s->value_cache + loff + t * kv_dim + keyValueHead * head_size;
                     sum += att[t] * v[i];
                 }
                 // accumulate the weighted value into xb
                 xb[i] = sum;
             }
+
+            // float* V_start = s->value_cache + loff + keyValueHead * head_size;
+
+            // //This function is called multiple times by multiple threads simultaneously so needs to be called seq
+            // cblas_sgemv(CblasRowMajor,       // Storage order
+            // CblasTrans,          // Use Transposed V (A^T) to perform vector-matrix multiply
+            // pos + 1,             // M: Rows of V (timesteps/context length)
+            // head_size,           // N: Columns of V (vector size)
+            // 1.0f,                // alpha: Scaling factor (1.0f)
+            // V_start,             // A: Pointer to the Value Matrix (V)
+            // kv_dim,              // lda: Leading dimension/stride between time steps
+            // att,                 // X: The Attention vector (att)
+            // 1,                   // incX: Stride for att
+            // 0.0f,                // beta: Set to 0.0f (since you reset xb to 0.0f)
+            // xb,                  // Y: Result vector (xb)
+            // 1);                  // incY: Stride for xb
         }
+        mkl_set_num_threads_local(0);
 
         // final matmul to get the output of the attention
         matmul(s->xb2, s->xb, w->wo + l*dim*dim, dim, dim);
@@ -419,7 +446,7 @@ float* forward(Transformer* transformer, int token, int pos) {
         matmul(s->hb2, s->xb, w->w3 + l*dim*hidden_dim, dim, hidden_dim);
 
         // SwiGLU non-linearity
-        #pragma omp parallel for //Parallelized - Erwin - to do
+        #pragma omp parallel for //Parallelized - Erwin 
         for (int i = 0; i < hidden_dim; i++) {
             float val = s->hb[i];
             // silu(x)=x*σ(x), where σ(x) is the logistic sigmoid
@@ -864,7 +891,7 @@ void generate(Transformer *transformer, Tokenizer *tokenizer, Sampler *sampler, 
     // report achieved tok/s (pos-1 because the timer starts after first iteration)
     if (pos > 1) {
         long end = time_in_ms();
-        fprintf(stderr, "achieved tok/s: %f\n", (pos-1) / (double)(end-start)*1000);
+        fprintf(stderr, "achieved tok/s: %f\n Runtime: %f s\n", (pos-1) / (double)(end-start)*1000, (double)(end-start) / 1000);
     }
 
     free(prompt_tokens);
