@@ -7,7 +7,7 @@
 #include <math.h>
 #include <string.h>
 #include <fcntl.h>
-#include <mkl.h>
+// #include <mkl.h>
 #if defined _WIN32
     #include "win.h"
 #else
@@ -334,8 +334,6 @@ float* forward(Transformer* transformer, int token, int pos) {
 
         float inv_sqrt_head = 1.0f / sqrtf(head_size);
         // multihead attention. iterate over all heads
-
-        
         
         #pragma omp parallel for
         for (int h = 0; h < p->n_heads; h++) {
@@ -345,8 +343,12 @@ float* forward(Transformer* transformer, int token, int pos) {
             float* att = s->att + h * p->seq_len;
 
             int keyValueHead = h / kv_mul;
+
+            // MKL_INT M = pos + 1;
+            // MKL_INT N = head_size;
+            // MKL_INT LDA = kv_dim;
             
-            mkl_set_num_threads_local(1);
+            //mkl_set_num_threads_local(1);
 
             //This loop can be rewritten with mkl
 
@@ -426,7 +428,7 @@ float* forward(Transformer* transformer, int token, int pos) {
             // xb,                  // Y: Result vector (xb)
             // 1);                  // incY: Stride for xb
         }
-        mkl_set_num_threads_local(0);
+        //mkl_set_num_threads_local(0);
 
         // final matmul to get the output of the attention
         matmul(s->xb2, s->xb, w->wo + l*dim*dim, dim, dim);
@@ -891,7 +893,7 @@ void generate(Transformer *transformer, Tokenizer *tokenizer, Sampler *sampler, 
     // report achieved tok/s (pos-1 because the timer starts after first iteration)
     if (pos > 1) {
         long end = time_in_ms();
-        fprintf(stderr, "achieved tok/s: %f\n Runtime: %f s\n", (pos-1) / (double)(end-start)*1000, (double)(end-start) / 1000);
+        fprintf(stderr, " achieved tok/s: %f\n Runtime: %f s\n", (pos-1) / (double)(end-start)*1000, (double)(end-start) / 1000);
     }
 
     free(prompt_tokens);

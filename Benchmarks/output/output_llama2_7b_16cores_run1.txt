@@ -1,0 +1,23 @@
+Extrae: Warning! OMP_NUM_THREADS is set but OpenMP is not supported!
+Extrae: Warning! OMP_NUM_THREADS is set but OpenMP is not supported!
+Welcome to Extrae 4.3.3
+Extrae: Generating intermediate files for Paraver traces.
+Extrae: Intermediate files will be stored in /scratch/nas/3/erwinm/llama2.c
+Extrae: Tracing buffer can hold 500000 events
+Extrae: Tracing mode is set to: Detail.
+Extrae: Successfully initiated with 1 tasks and 1 threads
+
+One day, Lily met a Shoggoth.
+"I'm Shoggoth."
+"A Shoggoth? Like the Cthulhu Mythos creature?"
+"Yes, but I'm not an evil monster. I'm friendly."
+"Oh, okay, I'm Lily. We can be friends."
+"I'm so happy! I've been wanting a friend for a long time."
+"Well, we can be friends and I'll give you a name. I'll call you Shog."
+"Thank you! Whatachieved tok/s: 0.943642
+ Runtime: 134.585000 s
+
+Extrae: Intermediate raw trace file created : /scratch/nas/3/erwinm/llama2.c/set-0/TRACE@sert-2203.ac.upc.es.0000135408000000000000.mpit
+Extrae: Intermediate raw sym file created : /scratch/nas/3/erwinm/llama2.c/set-0/TRACE@sert-2203.ac.upc.es.0000135408000000000000.sym
+Extrae: Deallocating memory.
+Extrae: Application has ended. Tracing has been terminated.

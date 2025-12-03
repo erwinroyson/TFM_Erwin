@@ -1,76 +1,55 @@
-# choose your compiler, e.g. gcc/clang
-# example override to clang: make run CC=clang
-CC = gcc
+# -------------------------------------------
+# CONFIG
+# -------------------------------------------
+NTHREADS := $(shell nproc)
 
-# the most basic way of building that is most likely to work on most systems
-.PHONY: run
-run: run.c
-	$(CC) -O3 -o run run.c -lm
-	$(CC) -O3 -o runq runq.c -lm
+# -------------------------------------------
+# COMPILERS
+# -------------------------------------------
+CC_GCC = gcc
+CC_ICX = icx   # Intel compiler
 
-# useful for a debug build, can then e.g. analyze with valgrind, example:
-# $ valgrind --leak-check=full ./run out/model.bin -n 3
-rundebug: run.c
-	$(CC) -g -o run run.c -lm
-	$(CC) -g -o runq runq.c -lm
+# -------------------------------------------
+# COMMON FLAGS
+# -------------------------------------------
+CFLAGS_COMMON = -Wall -Wextra -fstrict-aliasing -funroll-loops -fomit-frame-pointer
 
-# https://gcc.gnu.org/onlinedocs/gcc/Optimize-Options.html
-# https://simonbyrne.github.io/notes/fastmath/
-# -Ofast enables all -O3 optimizations.
-# Disregards strict standards compliance.
-# It also enables optimizations that are not valid for all standard-compliant programs.
-# It turns on -ffast-math, -fallow-store-data-races and the Fortran-specific
-# -fstack-arrays, unless -fmax-stack-var-size is specified, and -fno-protect-parens.
-# It turns off -fsemantic-interposition.
-# In our specific application this is *probably* okay to use
-.PHONY: runfast
-runfast: run.c
-	$(CC) -Ofast -o run run.c -lm
-	$(CC) -Ofast -o runq runq.c -lm
+# -------------------------------------------
+# 1️⃣ SEQUENTIAL BUILD (no OpenMP)
+# -------------------------------------------
+CFLAGS_SEQ = -Ofast -march=native $(CFLAGS_COMMON)
+LIBS_SEQ   = -lm
 
-# additionally compiles with OpenMP, allowing multithreaded runs
-# make sure to also enable multiple threads when running, e.g.:
-# OMP_NUM_THREADS=4 ./run out/model.bin
-.PHONY: runomp
-runomp: run.c
-	$(CC) -Ofast -fopenmp -march=native run.c  -lm  -o run
-	$(CC) -Ofast -fopenmp -march=native runq.c  -lm  -o runq
+run_seq:
+	$(CC_GCC) runo.c -o run $(CFLAGS_SEQ) $(LIBS_SEQ)
 
-.PHONY: win64
-win64:
-	x86_64-w64-mingw32-gcc -Ofast -D_WIN32 -o run.exe -I. run.c win.c
-	x86_64-w64-mingw32-gcc -Ofast -D_WIN32 -o runq.exe -I. runq.c win.c
+# -------------------------------------------
+# 2️⃣ OPENMP BUILD (loops parallelized, no MKL threading)
+# -------------------------------------------
+CFLAGS_OMP = -Ofast -march=native -fopenmp $(CFLAGS_COMMON)
+LIBS_OMP   = -lm
 
-# compiles with gnu99 standard flags for amazon linux, coreos, etc. compatibility
-.PHONY: rungnu
-rungnu:
-	$(CC) -Ofast -std=gnu11 -o run run.c -lm
-	$(CC) -Ofast -std=gnu11 -o runq runq.c -lm
+run_omp:
+	$(CC_GCC) run.c -o run $(CFLAGS_OMP) $(LIBS_OMP)
 
-.PHONY: runompgnu
-runompgnu:
-	$(CC) -Ofast -fopenmp -std=gnu11 run.c  -lm  -o run
-	$(CC) -Ofast -fopenmp -std=gnu11 runq.c  -lm  -o runq
+# -------------------------------------------
+# 3️⃣ MKL + OPENMP BUILD (GCC + mkl_rt)
+# -------------------------------------------
+run_mkl:
+	CFLAGS_MKL="-Ofast -march=native -fopenmp -DMKL_ILP64 $(CFLAGS_COMMON)"; \
+	LIBS_MKL="-I$$MKLROOT/include -L$$MKLROOT/lib/intel64 -lmkl_rt -lpthread -lm -ldl"; \
+	$(CC_GCC) run.c -o run $$CFLAGS_MKL $$LIBS_MKL
 
-# run all tests
-.PHONY: test
-test:
-	pytest
+# -------------------------------------------
+# 4️⃣ MKL + OpenMP BUILD (ICX + ILP64 + Intel OpenMP)
+# -------------------------------------------
+run_icx_mkl:
+	CFLAGS_ICX="-O3 -ffast-math -fma -qopenmp -DMKL_ILP64 $(CFLAGS_COMMON)"; \
+	LIBS_ICX="-I$$MKLROOT/include -L$$MKLROOT/lib/intel64 -Wl,--no-as-needed -lmkl_intel_ilp64 -lmkl_intel_thread -lmkl_core -liomp5 -lpthread -lm -ldl"; \
+	$(CC_ICX) run.c -o run $$CFLAGS_ICX $$LIBS_ICX
 
-# run only tests for run.c C implementation (is a bit faster if only C code changed)
-.PHONY: testc
-testc:
-	pytest -k runc
-
-# run the C tests, without touching pytest / python
-# to increase verbosity level run e.g. as `make testcc VERBOSITY=1`
-VERBOSITY ?= 0
-.PHONY: testcc
-testcc:
-	$(CC) -DVERBOSITY=$(VERBOSITY) -O3 -o testc test.c -lm
-	./testc
-
-.PHONY: clean
+# -------------------------------------------
+# CLEAN
+# -------------------------------------------
 clean:
-	rm -f run
-	rm -f runq
+	rm -f run 

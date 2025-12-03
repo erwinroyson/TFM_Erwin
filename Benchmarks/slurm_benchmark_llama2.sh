@@ -3,10 +3,10 @@
 #SBATCH --output=llama2_benchmark_%j.out
 #SBATCH --error=llama2_benchmark_%j.err
 #SBATCH --nodes=1
-#SBATCH --nodelist=sert-1910
+#SBATCH --nodelist=sert-2203
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=32
-#SBATCH --time=02:00:00
+#SBATCH --time=00:30:00
 #SBATCH --mem=64G
 
 ###ulimit -c 0
@@ -15,7 +15,7 @@
 # CONFIGURATION
 # ===============================
 ###MODELS=("stories260K.bin" "stories15M.bin" "stories42M.bin" "stories110M.bin" "llama2_7b.bin")
-MODELS=("stories15M.bin")
+MODELS=("llama2_7b.bin")
 CORES_LIST=(16)
 LLAMA2_PATH=/scratch/nas/3/erwinm/llama2.c
 BENCHMARK_LOG=$LLAMA2_PATH/Benchmarks/logfile
@@ -46,7 +46,10 @@ fi
 cd $LLAMA2_PATH
 
 make clean
-make runomp
+make run_seq
+#make run_omp
+#make run_mkl
+#make run_icx_mkl
 #change the compiler from gcc, aggressive flags
 #gcc run.c -o run -fopenmp \
 #  -I${MKLROOT}/include \
@@ -87,7 +90,7 @@ for model in "${MODELS[@]}"; do
       
       export EXTRAE_ON=1
       ###export EXTRAE_LOG=0
-      export LD_PRELOAD=\"$EXTRAE_HOME/lib/libomptrace.so\"
+      export LD_PRELOAD=\"$EXTRAE_HOME/lib/libseqtrace.so\"
 
       #Change when using more threads
       numactl --cpunodebind=1 --membind=1 ./run $model -t $TEMP -n $TOKENS -i \"$PROMPT\" > $OUTFILE 2>&1

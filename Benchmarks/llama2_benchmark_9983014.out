@@ -1,0 +1,37 @@
+rm -f run 
+gcc runo.c -o run -Ofast -march=native -Wall -Wextra -fstrict-aliasing -funroll-loops -fomit-frame-pointer -lm
+==============================================
+Benchmarking model: llama2_7b.bin with 16 cores
+==============================================
+Warm-up run to load model into RAM...
+Starting traced run. Output trace prefix: 
+Benchmarking actual run...
+Converting trace file...
+merger: Output trace format is: Paraver
+merger: Extrae 4.3.3
+mpi2prv: Assigned nodes < sert-2203.ac.upc.es >
+mpi2prv: Assigned size per processor < <1 Mbyte >
+mpi2prv: File /scratch/nas/3/erwinm/llama2.c/set-0/TRACE@sert-2203.ac.upc.es.0000135408000000000000.mpit is object 1.1.1 on node sert-2203.ac.upc.es assigned to processor 0
+mpi2prv: Time synchronization has been turned off
+mpi2prv: Checking for target directory existence... exists, ok!
+mpi2prv: Selected output trace format is Paraver
+mpi2prv: Stored trace format is Paraver
+mpi2prv: Enabling Time Synchronization (Node).
+mpi2prv: Circular buffer enabled at tracing time? NO
+mpi2prv: Parsing intermediate files
+mpi2prv: Progress 1 of 2 ... 10% 20% 30% 40% 50% 60% 70% 80% 90% 100% done
+mpi2prv: Processor 0 succeeded to translate its assigned files
+mpi2prv: Elapsed time translating files: 0 hours 0 minutes 0 seconds
+mpi2prv: Elapsed time unifying addresses: 0 hours 0 minutes 0 seconds
+mpi2prv: Generating tracefile (intermediate buffers of 6710784 events)
+         This process can take a while. Please, be patient.
+mpi2prv: Progress 2 of 2 ... 23% 28% 33% 38% 57% 61% 66% 71% 76% 80% 85% 90% 100% done
+mpi2prv: Elapsed time merge step: 0 hours 0 minutes 0 seconds
+mpi2prv: Resulting tracefile occupies 577 bytes
+mpi2prv: Removing temporal files... done
+mpi2prv: Elapsed time removing temporal files: 0 hours 0 minutes 0 seconds
+mpi2prv: Congratulations! /scratch/nas/3/erwinm/llama2.c/Benchmarks/traces/trace_llama2_7b_16cores.prv has been generated.
+Runtime: 134.585000 s, Tokens/s: 0.943642
+Trace files generated at /scratch/nas/3/erwinm/llama2.c/Benchmarks/traces with prefix /scratch/nas/3/erwinm/llama2.c/Benchmarks/traces/trace_llama2_7b_16cores
+----------------------------------------------
+✅ All benchmarks completed.

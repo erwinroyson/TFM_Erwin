@@ -1,0 +1,10 @@
+==============================================
+Benchmarking model: llama2_7b.bin with 16 cores
+==============================================
+Warm-up run to load model into RAM...
+Starting traced run. Output trace prefix: 
+Benchmarking actual run...
+Converting trace file...
+Runtime: 134.585000 s, Tokens/s: 0.943642
+Trace files generated at /scratch/nas/3/erwinm/llama2.c/Benchmarks/traces with prefix /scratch/nas/3/erwinm/llama2.c/Benchmarks/traces/trace_llama2_7b_16cores
+----------------------------------------------
