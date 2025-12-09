@@ -1,0 +1,22 @@
+export LLAMA2_PATH=/scratch/nas/3/erwinm/llama2.c
+export BENCHMARK_LOG=$LLAMA2_PATH/Benchmarks/logfile
+export OUTPUT_PATH=$LLAMA2_PATH/Benchmarks/output
+export TRACE_DIR=$LLAMA2_PATH/Benchmarks/traces
+mkdir -p $BENCHMARK_LOG
+mkdir -p $OUTPUT_PATH
+mkdir -p $TRACE_DIR
+export PROMPT="One day, Lily met a Shoggoth"
+export TOKENS=128
+export TEMP=0.8
+cd $LLAMA2_PATH
+source /scratch/nas/3/erwinm/extrae-install/etc/extrae.sh
+
+export EXTRAE_CONFIG_FILE="/scratch/nas/3/erwinm/llama2.c/Benchmarks/extrae.xml"
+export LD_LIBRARY_PATH=$EXTRAE_HOME/lib:$LD_LIBRARY_PATH
+export OMP_NUM_THREADS=$NUM_CORES
+export MKL_NUM_THREADS=$NUM_CORES
+export MKL_DEBUG_CPU_TYPE=5
+export EXTRAE_ON=1
+export LOGFILE="$BENCHMARK_LOG/benchmark_${MODEL_NAME%.bin}_${NUM_CORES}cores.log"
+export OUTFILE="$OUTPUT_PATH/output_${MODEL_NAME%.bin}_${NUM_CORES}cores_run1.txt"
+export TRACE_PREFIX="$TRACE_DIR/trace_${MODEL_NAME%.bin}_${NUM_CORES}cores"

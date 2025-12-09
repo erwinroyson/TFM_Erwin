@@ -1,0 +1,104 @@
+<?xml version='1.0'?>
+
+<trace enabled="yes"
+ home="/scratch/nas/3/erwinm/extrae-install"
+ initial-mode="detail"
+ type="paraver"
+>
+
+  <functions enabled="no">
+      <include>
+        <file>run.c</file>
+          <function>__cyg_profile_func_enter</function>
+          <function>__cyg_profile_func_exit</function>
+      </include>
+  </functions>
+
+  <openmp enabled="yes" ompt="yes">
+    <locks enabled="no" />
+    <taskloop enabled="no" />
+    <counters enabled="yes" />
+  </openmp>
+
+  <pthread enabled="no">
+    <locks enabled="no" />
+    <counters enabled="yes" />
+  </pthread>
+
+  <counters enabled="yes">
+    <cpu enabled="yes" starting-set-distribution="1">
+      <set enabled="yes" domain="all" changeat-time="0">
+        PAPI_TOT_INS,PAPI_TOT_CYC,PAPI_L1_DCM,PAPI_L2_DCM,PAPI_L3_TCM,PAPI_BR_INS,PAPI_BR_MSP,RESOURCE_STALLS
+      </set>
+      <set enabled="yes" domain="all" changeat-time="0">
+        PAPI_TOT_INS,PAPI_TOT_CYC,PAPI_VEC_SP,PAPI_SR_INS,PAPI_LD_INS,PAPI_FP_INS
+        <sampling enabled="no" period="1000000000">PAPI_TOT_CYC</sampling>
+      </set>
+    </cpu>
+
+    <network enabled="no" />
+
+    <resource-usage enabled="no" />
+
+    <memory-usage enabled="no" />
+  </counters>
+
+  <user-functions enabled="yes" exclude-automatic-functions="no" list="/scratch/nas/3/erwinm/llama2.c/Benchmarks/user_functions.dat">
+    <counters enabled="yes" />
+  </user-functions>
+
+
+  <storage enabled="yes">
+    <!-- Prefix for trace filenames -->
+    <trace-prefix enabled="yes">TRACE</trace-prefix>
+    <!-- Maximum trace file size in MB (disabled) -->
+    <size enabled="no">5</size>
+    <!-- Directory for temporary trace files -->
+    <temporal-directory enabled="yes">/scratch/nas/3/erwinm/llama2.c/Benchmarks/tmp</temporal-directory>
+    <!-- Final directory for trace files (adjust as needed) -->
+    <final-directory enabled="yes">/scratch/nas/3/erwinm/llama2.c/Benchmarks/traces</final-directory>
+  </storage>
+
+
+  <buffer enabled="yes">
+    <size enabled="yes">5000000</size>
+    <circular enabled="no" />
+  </buffer>
+
+  <trace-control enabled="yes">
+    <file enabled="no" frequency="5M">/gpfs/scratch/bsc41/bsc41273/control</file>
+    <global-ops enabled="no"></global-ops>
+  </trace-control>
+
+  <others enabled="yes">
+    <minimum-time enabled="no">10M</minimum-time>
+    <finalize-on-signal enabled="yes" 
+      SIGUSR1="no" SIGUSR2="no" SIGINT="yes"
+      SIGQUIT="yes" SIGTERM="yes" SIGXCPU="yes"
+      SIGFPE="yes" SIGSEGV="yes" SIGABRT="yes"
+    />
+    <flush-sampling-buffer-at-instrumentation-point enabled="yes" />
+  </others>
+
+  <sampling enabled="no" type="virtual" period="50m" variability="10m" />
+
+  <dynamic-memory enabled="no" />
+
+  <input-output enabled="no" internals="no"/>
+
+  <syscall enabled="no" />
+
+  <merge enabled="yes" 
+    synchronization="default"
+    binary="/scratch/nas/3/erwinm/llama2.c/run"
+    tree-fan-out="16"
+    max-memory="512"
+    joint-states="yes"
+    keep-mpits="yes"
+    translate-addresses="yes"
+    sort-addresses="yes"
+    translate-data-addresses="yes"
+    overwrite="yes"
+  />
+
+</trace>

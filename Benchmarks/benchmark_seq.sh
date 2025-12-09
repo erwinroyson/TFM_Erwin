@@ -1,0 +1,32 @@
+#!/bin/bash
+#SBATCH --job-name=llama2_benchmark
+#SBATCH --output=llama2_benchmark_%j.out
+#SBATCH --error=llama2_benchmark_%j.err
+#SBATCH --nodes=1
+#SBATCH --nodelist=sert-2202
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=16
+#SBATCH --time=00:30:00
+#SBATCH --mem=16G
+
+export MODEL_NAME="stories15M.bin"
+export NUM_CORES=$SLURM_CPUS_PER_TASK
+echo $MODEL_NAME
+echo $NUM_CORES
+
+source /scratch/nas/3/erwinm/llama2.c/Benchmarks/configuration.sh
+
+
+make clean
+make run_omp
+#numactl --cpunodebind=1 --membind=1 ./run $MODEL_NAME -t $TEMP -n 1 -i "Warm-up" > /dev/null 2>&1
+
+export LD_PRELOAD="$EXTRAE_HOME/lib/libseqtrace.so"
+export EXTRAE_ON=1
+
+numactl --cpunodebind=1 --membind=1 ./run $MODEL_NAME -t $TEMP -n $TOKENS -i "$PROMPT" > $OUTFILE 2>&1
+#numactl --cpunodebind=1 --membind=1 ./testpr > $OUTFILE 2>&1
+export LD_PRELOAD=
+export EXTRAE_ON=0
+
+source /scratch/nas/3/erwinm/llama2.c/Benchmarks/finalize_trace.sh

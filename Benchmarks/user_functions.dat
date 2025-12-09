@@ -1,0 +1,8 @@
+1000 rmsnorm
+softmax
+matmul
+ropeEncoding
+getKeyVector
+getValueVector
+forward
+generate

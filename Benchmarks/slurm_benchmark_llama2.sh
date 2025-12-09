@@ -5,56 +5,27 @@
 #SBATCH --nodes=1
 #SBATCH --nodelist=sert-2203
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=32
+#SBATCH --cpus-per-task=16
 #SBATCH --time=00:30:00
-#SBATCH --mem=64G
+#SBATCH --mem=16G
 
-###ulimit -c 0
-
-# ===============================
-# CONFIGURATION
-# ===============================
-###MODELS=("stories260K.bin" "stories15M.bin" "stories42M.bin" "stories110M.bin" "llama2_7b.bin")
-MODELS=("llama2_7b.bin")
+MODELS=("stories15M.bin")
 CORES_LIST=(16)
-LLAMA2_PATH=/scratch/nas/3/erwinm/llama2.c
-BENCHMARK_LOG=$LLAMA2_PATH/Benchmarks/logfile
-OUTPUT_PATH=$LLAMA2_PATH/Benchmarks/output
-TRACE_DIR=$LLAMA2_PATH/Benchmarks/traces
-mkdir -p $BENCHMARK_LOG
-mkdir -p $OUTPUT_PATH
-mkdir -p $TRACE_DIR
-PROMPT="One day, Lily met a Shoggoth"
-TOKENS=128
-TEMP=0.8
 
-# ===============================
-# ENVIRONMENT SETUP
-# ===============================
-#module load gcc
+source /scratch/nas/3/erwinm/llama2.c/Benchmarks/configuration.sh
+
 #source /scratch/nas/3/erwinm/intel/oneapi/setvars.sh
 
-export EXTRAE_HOME="/scratch/nas/3/erwinm/extrae-install"
-###xport OMP_TRACING_LIB="$EXTRAE_HOME/lib/libomptrace.so"
-###export EXTRAE_CONFIG_FILE="$LLAMA2_PATH/extrae.xml"
+source /scratch/nas/3/erwinm/extrae-install/etc/extrae.sh
 export EXTRAE_CONFIG_FILE="$EXTRAE_HOME/share/example/OMP/extrae.xml"
-if [ ! -f "$EXTRAE_CONFIG_FILE" ]; then
-    echo "ERROR: Extrae config file not found at $EXTRAE_CONFIG_FILE"
-    exit 1
-fi
-#export OMP_NUM_THREADS=1
+
 cd $LLAMA2_PATH
 
 make clean
-make run_seq
-#make run_omp
+#make run_seq
+make run_omp
 #make run_mkl
 #make run_icx_mkl
-#change the compiler from gcc, aggressive flags
-#gcc run.c -o run -fopenmp \
-#  -I${MKLROOT}/include \
-#  -L${MKLROOT}/lib/intel64 \
-#  -lmkl_rt -lpthread -lm -ldl
 
 # ===============================
 # BENCHMARK LOOP
@@ -90,7 +61,7 @@ for model in "${MODELS[@]}"; do
       
       export EXTRAE_ON=1
       ###export EXTRAE_LOG=0
-      export LD_PRELOAD=\"$EXTRAE_HOME/lib/libseqtrace.so\"
+      export LD_PRELOAD=\"$EXTRAE_HOME/lib/libomptrace.so\"
 
       #Change when using more threads
       numactl --cpunodebind=1 --membind=1 ./run $model -t $TEMP -n $TOKENS -i \"$PROMPT\" > $OUTFILE 2>&1
