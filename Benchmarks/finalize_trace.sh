@@ -1,14 +1,20 @@
 #!/bin/bash
 
 
-$EXTRAE_HOME/bin/mpi2prv -f TRACE.mpits -o "$TRACE_PREFIX.prv" -e ./run -paraver
+#$EXTRAE_HOME/bin/mpi2prv -f TRACE.mpits -o "$TRACE_PREFIX.prv" -e ./run -paraver
 
-rm -rf TRACE.mpits set-0 > /dev/null 2>&1
+#rm -rf TRACE.mpits set-0 > /dev/null 2>&1
 #mv TRACE* "$TRACE_PREFIX"/ 2>/dev/null || true
 #mv set-0 "$TRACE_PREFIX"/ 2>/dev/null || true
-mv TRACE.prv "$TRACE_PREFIX"/ 2>/dev/null || true
-mv TRACE.pcf "$TRACE_PREFIX"/ 2>/dev/null || true
-mv TRACE.row "$TRACE_PREFIX"/ 2>/dev/null || true
+#mv run.prv "$TRACE_PREFIX"/ 2>/dev/null || true
+#mv run.pcf "$TRACE_PREFIX"/ 2>/dev/null || true
+#mv run.row "$TRACE_PREFIX"/ 2>/dev/null || true
+
+mv runomp.prv Benchmarks/traces/runomp_${MODEL_NAME}.prv
+mv runomp.pcf Benchmarks/traces/runomp_${MODEL_NAME}.pcf
+mv runomp.row Benchmarks/traces/runomp_${MODEL_NAME}.row
+
+rm -rf TRACE.mpits set-0 > /dev/null 2>&1
 
 # Parse runtime and throughput
 runtime_sec=$(grep -oE 'Runtime: [0-9]+\.[0-9]+' "$OUTFILE" | awk '{print $2}')

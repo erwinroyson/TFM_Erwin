@@ -9,13 +9,14 @@ export PROMPT="One day, Lily met a Shoggoth"
 export TOKENS=128
 export TEMP=0.8
 cd $LLAMA2_PATH
-source /scratch/nas/3/erwinm/extrae-install/etc/extrae.sh
+#source /scratch/nas/3/erwinm/extrae/etc/extrae.sh
+source /scratch/nas/3/hcenteno/usr/extrae/etc/extrae.sh
 
 export EXTRAE_CONFIG_FILE="/scratch/nas/3/erwinm/llama2.c/Benchmarks/extrae.xml"
-export LD_LIBRARY_PATH=$EXTRAE_HOME/lib:$LD_LIBRARY_PATH
 export OMP_NUM_THREADS=$NUM_CORES
 export MKL_NUM_THREADS=$NUM_CORES
 export MKL_DEBUG_CPU_TYPE=5
+#export OMP_PROC_BIND=spread,close
 export EXTRAE_ON=1
 export LOGFILE="$BENCHMARK_LOG/benchmark_${MODEL_NAME%.bin}_${NUM_CORES}cores.log"
 export OUTFILE="$OUTPUT_PATH/output_${MODEL_NAME%.bin}_${NUM_CORES}cores_run1.txt"

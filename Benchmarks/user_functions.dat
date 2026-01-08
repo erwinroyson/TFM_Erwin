@@ -1,8 +1,22 @@
-1000 rmsnorm
+rmsnorm
 softmax
 matmul
+matmultwo
+matmulthree
 ropeEncoding
 getKeyVector
 getValueVector
 forward
+memory_map_weights
+read_checkpoint
+build_transformer
+compare_tokens
+build_tokenizer
+free_tokenizer
+decode
+encode
+sample
+sample_topp
+sample_mult
 generate
+chat

@@ -1,53 +1,67 @@
 <?xml version='1.0'?>
+<!-- Extrae configuration file for Fortran OpenMP+MPI programs -->
+<!-- Main trace configuration - enables Paraver output format -->
+<trace enabled="yes" home="/scratch/nas/3/hcenteno/usr/extrae" initial-mode="detail" type="paraver">
 
-<trace enabled="yes"
- home="/scratch/nas/3/erwinm/extrae-install"
- initial-mode="detail"
- type="paraver"
->
+  <!-- MPI instrumentation settings -->
+  <mpi enabled="no">
+    <counters enabled="no" />
+  </mpi>
 
-  <functions enabled="no">
-      <include>
-        <file>run.c</file>
-          <function>__cyg_profile_func_enter</function>
-          <function>__cyg_profile_func_exit</function>
-      </include>
-  </functions>
-
-  <openmp enabled="yes" ompt="yes">
+  <!-- OpenMP instrumentation settings -->
+  <openmp enabled="yes">
+    <!-- Track OpenMP lock operations -->
     <locks enabled="no" />
-    <taskloop enabled="no" />
+    <!-- Track OpenMP taskloop constructs -->
+    <taskloop enabled="yes" />
+    <!-- Collect performance counters at OpenMP events -->
     <counters enabled="yes" />
   </openmp>
 
+  <user-functions enabled="yes"
+    list="/scratch/nas/3/erwinm/llama2.c/Benchmarks/user_functions.dat"
+    exclude-automatic-functions="no">
+    <counters enabled="yes" />
+  </user-functions>
+  <!-- POSIX threads instrumentation (disabled for this config) -->
   <pthread enabled="no">
     <locks enabled="no" />
     <counters enabled="yes" />
   </pthread>
 
+  <!-- Call-stack tracing configuration -->
+  <callers enabled="yes">
+    <!-- Capture 3 levels of call-stack for MPI calls -->
+    <mpi enabled="no">1-3</mpi>
+    <!-- Sampling call-stack disabled -->
+    <sampling enabled="no">1-5</sampling>
+    <!-- Memory allocation call-stack disabled -->
+    <dynamic-memory enabled="no">1-3</dynamic-memory>
+  </callers>
+
+
+  <!-- Performance counter configuration -->
   <counters enabled="yes">
+    <!-- CPU hardware counters using PAPI -->
     <cpu enabled="yes" starting-set-distribution="1">
-      <set enabled="yes" domain="all" changeat-time="0">
-        PAPI_TOT_INS,PAPI_TOT_CYC,PAPI_L1_DCM,PAPI_L2_DCM,PAPI_L3_TCM,PAPI_BR_INS,PAPI_BR_MSP,RESOURCE_STALLS
+      <!-- First counter set - applies to all code regions -->
+      <set enabled="yes" domain="all" changeat-globalops="5">
+        PAPI_TOT_INS,PAPI_TOT_CYC,PAPI_L1_DCM,PAPI_L2_DCM,PAPI_L3_DCM
       </set>
-      <set enabled="yes" domain="all" changeat-time="0">
-        PAPI_TOT_INS,PAPI_TOT_CYC,PAPI_VEC_SP,PAPI_SR_INS,PAPI_LD_INS,PAPI_FP_INS
-        <sampling enabled="no" period="1000000000">PAPI_TOT_CYC</sampling>
+      <!-- Second counter set - applies to user code only -->
+      <set enabled="yes" domain="user" changeat-globalops="5">
+        PAPI_TOT_INS,PAPI_TOT_CYC,PAPI_L1_DCM,PAPI_L2_DCM,PAPI_L3_DCM
       </set>
     </cpu>
-
+    <!-- Network counters disabled -->
     <network enabled="no" />
-
+    <!-- OS resource usage tracking disabled -->
     <resource-usage enabled="no" />
-
+    <!-- Memory usage tracking disabled -->
     <memory-usage enabled="no" />
   </counters>
 
-  <user-functions enabled="yes" exclude-automatic-functions="no" list="/scratch/nas/3/erwinm/llama2.c/Benchmarks/user_functions.dat">
-    <counters enabled="yes" />
-  </user-functions>
-
-
+  <!-- Trace file storage settings -->
   <storage enabled="yes">
     <!-- Prefix for trace filenames -->
     <trace-prefix enabled="yes">TRACE</trace-prefix>
@@ -59,46 +73,29 @@
     <final-directory enabled="yes">/scratch/nas/3/erwinm/llama2.c/Benchmarks/traces</final-directory>
   </storage>
 
-
+  <!-- Trace buffer configuration -->
   <buffer enabled="yes">
+    <!-- Buffer size in bytes -->
     <size enabled="yes">5000000</size>
+    <!-- Circular buffer option (disabled) -->
     <circular enabled="no" />
   </buffer>
 
-  <trace-control enabled="yes">
-    <file enabled="no" frequency="5M">/gpfs/scratch/bsc41/bsc41273/control</file>
-    <global-ops enabled="no"></global-ops>
-  </trace-control>
+  <!-- Periodic sampling configuration (disabled) -->
+  <sampling enabled="no" type="default" period="50m" variability="10m" />
 
-  <others enabled="yes">
-    <minimum-time enabled="no">10M</minimum-time>
-    <finalize-on-signal enabled="yes" 
-      SIGUSR1="no" SIGUSR2="no" SIGINT="yes"
-      SIGQUIT="yes" SIGTERM="yes" SIGXCPU="yes"
-      SIGFPE="yes" SIGSEGV="yes" SIGABRT="yes"
-    />
-    <flush-sampling-buffer-at-instrumentation-point enabled="yes" />
-  </others>
-
-  <sampling enabled="no" type="virtual" period="50m" variability="10m" />
-
-  <dynamic-memory enabled="no" />
-
-  <input-output enabled="no" internals="no"/>
-
-  <syscall enabled="no" />
-
+  <!-- Trace merging options for post-processing -->
   <merge enabled="yes" 
     synchronization="default"
-    binary="/scratch/nas/3/erwinm/llama2.c/run"
+    binary="/scratch/nas/3/erwinm/llama2.c/runomp"
     tree-fan-out="16"
     max-memory="512"
     joint-states="yes"
     keep-mpits="yes"
-    translate-addresses="yes"
     sort-addresses="yes"
     translate-data-addresses="yes"
     overwrite="yes"
-  />
+  >
+  </merge>
 
 </trace>

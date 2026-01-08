@@ -1,71 +1,31 @@
+# CONFIG & COMPILERS
 # -------------------------------------------
-# CONFIG
-# -------------------------------------------
-NTHREADS := $(shell nproc)
-
-# -------------------------------------------
-# COMPILERS
-# -------------------------------------------
-CC_GCC = gcc
-CC_ICX = icx   # Intel compiler
-CC_CLANG = clang
+NTHREADS  := $(shell nproc)
+CC_GCC    := gcc
+CC_ICX    := icx
+CC_CLANG  := clang
 
 # -------------------------------------------
 # COMMON FLAGS
 # -------------------------------------------
 CFLAGS_COMMON = -Wall -Wextra -fstrict-aliasing -funroll-loops -fomit-frame-pointer
+LIBS_COMMON   = -lm
 
-# -------------------------------------------
-# 1️⃣ SEQUENTIAL BUILD (no OpenMP)
-# -------------------------------------------
+# Sequential
 CFLAGS_SEQ = -O3 -ffast-math -march=native $(CFLAGS_COMMON)
-LIBS_SEQ   = -lm
-run_seq_api:
-    $(CC_GCC) run.c -o run_seq $(CFLAGS_SEQ) -I$(EXTRAE_HOME)/include $(LIBS_SEQ) -L$(EXTRAE_HOME)/lib -lseqtrace
 
-run_seq:
-	$(CC_GCC) runo.c -o run $(CFLAGS_SEQ) $(LIBS_SEQ)
-
-# -------------------------------------------
-# 2️⃣ OPENMP BUILD (loops parallelized, no MKL threading)
-# -------------------------------------------
-#CFLAGS_OMP = -O3 -ffast-math -march=native -fopenmp -g \
-              -finstrument-functions -rdynamic \
-              -fno-inline-functions -fno-inline -Wl,--export-dynamic \
-               $(CFLAGS_COMMON)
-#CFLAGS_OMP = -O0 -g \
-             -fno-inline -fno-inline-functions \
-             -fno-omit-frame-pointer \
-             -finstrument-functions \
-             -rdynamic \
-             -fopenmp \
-			 -Wl,--export-dynamic \
-			 -fvisibility=default \
-			 -I$(EXTRAE_HOME)/include \
+# OpenMP
+CFLAGS_OMP = -O3 -ffast-math -march=native -fopenmp -g \
+             -finstrument-functions -rdynamic \
+             -Wl,--export-dynamic \
              $(CFLAGS_COMMON)
-CFLAGS_OMP = -O0 -g \
-             -fno-inline -fno-inline-functions \
-             -fno-omit-frame-pointer \
-             -fopenmp \
-             -I$(EXTRAE_HOME)/include \
-             $(CFLAGS_COMMON)
-LIBS_OMP   = -L$(EXTRAE_HOME)/lib -lomptrace -lseqtrace -ldl -lpthread -lm
-
-run_omp:
-	$(CC_GCC) run.c -o run $(CFLAGS_OMP) $(LIBS_OMP)
 
 
-# -------------------------------------------
-# 3️⃣ MKL + OPENMP BUILD (GCC + mkl_rt)
-# -------------------------------------------
-run_mkl:
-	CFLAGS_MKL="-O3 -ffast-math -march=native -fno-inline -fno-inline-functions \
-             -fno-omit-frame-pointer \
-             -finstrument-functions \
-             -rdynamic \
-			 -fopenmp -DMKL_ILP64 $(CFLAGS_COMMON)"; \
-	LIBS_MKL="-I$$MKLROOT/include -L$$MKLROOT/lib/intel64 -lmkl_rt -lpthread -lm -ldl"; \
-	$(CC_GCC) run.c -o run $$CFLAGS_MKL $$LIBS_MKL
+# MKL (Moved outside the recipe so it's readable and functional)
+MKL_CFLAGS = -O3 -ffast-math -march=native -fno-inline -fno-inline-functions \
+             -fno-omit-frame-pointer -finstrument-functions -rdynamic \
+             -fopenmp -DMKL_ILP64 $(CFLAGS_COMMON)
+MKL_LIBS   = -I$(MKLROOT)/include -L$(MKLROOT)/lib/intel64 -lmkl_rt -lpthread -lm -ldl
 
 # -------------------------------------------
 # 4️⃣ MKL + OpenMP BUILD (ICX + ILP64 + Intel OpenMP)
@@ -76,7 +36,22 @@ run_icx_mkl:
 	$(CC_ICX) run.c -o run $$CFLAGS_ICX $$LIBS_ICX
 
 # -------------------------------------------
-# CLEAN
+# TARGETS
 # -------------------------------------------
+.PHONY: all clean
+
+all: runseq runomp runmkl
+
+# Standard Compilation Rule
+runseq: run.c
+	$(CC_GCC) run.c -o runseq $(CFLAGS_SEQ) $(LIBS_COMMON)
+
+runomp: run.c
+	$(CC_GCC) run.c -o runomp $(CFLAGS_OMP) $(LIBS_COMMON)
+
+runmkl: run.c
+	$(CC_GCC) run.c -o runmkl $(MKL_CFLAGS) $(MKL_LIBS)
+
 clean:
-	rm -f run 
+	rm -f runseq runomp runmkl run
+
