@@ -40,18 +40,27 @@ run_icx_mkl:
 # -------------------------------------------
 .PHONY: all clean
 
-all: runseq runomp runmkl
+all: runseq runo runfj runmkl runTaskloop runTaskloop2
 
 # Standard Compilation Rule
 runseq: run.c
 	$(CC_GCC) run.c -o runseq $(CFLAGS_SEQ) $(LIBS_COMMON)
 
-runomp: run.c
-	$(CC_GCC) run.c -o runomp $(CFLAGS_OMP) $(LIBS_COMMON)
+runo: runo.c
+	$(CC_GCC) runo.c -o runo $(CFLAGS_OMP) $(LIBS_COMMON)
+
+runfj: runfj.c
+	$(CC_GCC) runfj.c -o runfj $(CFLAGS_OMP) $(LIBS_COMMON)
+
+runTaskloop: runTaskloop.c
+	$(CC_GCC) runTaskloop.c -o runTaskloop $(CFLAGS_OMP) $(LIBS_COMMON)
+
+runTaskloop2: runTaskloop2.c
+	$(CC_GCC) runTaskloop2.c -o runTaskloop2 $(CFLAGS_OMP) $(LIBS_COMMON)
 
 runmkl: run.c
 	$(CC_GCC) run.c -o runmkl $(MKL_CFLAGS) $(MKL_LIBS)
 
 clean:
-	rm -f runseq runomp runmkl run
+	rm -f runseq runo runfj runmkl runTaskloop runTaskloop2
 

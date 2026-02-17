@@ -15,6 +15,7 @@ mv runomp.pcf Benchmarks/traces/runomp_${MODEL_NAME}.pcf
 mv runomp.row Benchmarks/traces/runomp_${MODEL_NAME}.row
 
 rm -rf TRACE.mpits set-0 > /dev/null 2>&1
+rm -r Benchmarks/traces/set-0
 
 # Parse runtime and throughput
 runtime_sec=$(grep -oE 'Runtime: [0-9]+\.[0-9]+' "$OUTFILE" | awk '{print $2}')
