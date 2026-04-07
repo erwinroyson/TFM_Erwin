@@ -20,6 +20,10 @@ CFLAGS_OMP = -O3 -ffast-math -march=native -fopenmp -g \
              -Wl,--export-dynamic \
              $(CFLAGS_COMMON)
 
+CFLAGS_CLANG = -O3 -ffast-math -march=native -fopenmp=libomp \
+			   -fno-omit-frame-pointer -finstrument-functions \
+			   -rdynamic -Wl,--export-dynamic \
+			   $(CFLAGS_COMMON)
 
 # MKL (Moved outside the recipe so it's readable and functional)
 MKL_CFLAGS = -O3 -ffast-math -march=native -fno-inline -fno-inline-functions \
@@ -40,7 +44,7 @@ run_icx_mkl:
 # -------------------------------------------
 .PHONY: all clean
 
-all: runseq runo runfj runmkl runTaskloop runTaskloop2
+all: runseq runo runfj runTask runmkl runTaskloop runTaskloop2
 
 # Standard Compilation Rule
 runseq: run.c
@@ -52,6 +56,9 @@ runo: runo.c
 runfj: runfj.c
 	$(CC_GCC) runfj.c -o runfj $(CFLAGS_OMP) $(LIBS_COMMON)
 
+runTask: runTask.c
+	$(CC_CLANG) runTask.c -o runTask $(CFLAGS_CLANG) $(LIBS_COMMON)
+
 runTaskloop: runTaskloop.c
 	$(CC_GCC) runTaskloop.c -o runTaskloop $(CFLAGS_OMP) $(LIBS_COMMON)
 
@@ -62,5 +69,5 @@ runmkl: run.c
 	$(CC_GCC) run.c -o runmkl $(MKL_CFLAGS) $(MKL_LIBS)
 
 clean:
-	rm -f runseq runo runfj runmkl runTaskloop runTaskloop2
+	rm -f runseq runo runfj runTask runmkl runTaskloop runTaskloop2
 

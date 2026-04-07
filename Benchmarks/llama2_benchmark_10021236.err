@@ -1,0 +1,16 @@
+runTask.c:360:12: warning: unused variable 'result' [-Wunused-variable]
+    float* result;
+           ^
+runTask.c:376:37: warning: comparison of integers of different signs: 'unsigned long long' and 'int' [-Wsign-compare]
+    for(unsigned long long l = 0; l < p->n_layers; l++) {
+                                  ~ ^ ~~~~~~~~~~~
+runTask.c:643:29: warning: comparison of integers of different signs: 'int' and 'size_t' (aka 'unsigned long') [-Wsign-compare]
+            for (int i=0; i < str_len; i++) {
+                          ~ ^ ~~~~~~~
+runTask.c:946:9: warning: unused variable 'prev_token' [-Wunused-variable]
+    int prev_token;
+        ^
+4 warnings generated.
+mv: cannot stat 'runTask.prv': No such file or directory
+mv: cannot stat 'runTask.pcf': No such file or directory
+mv: cannot stat 'runTask.row': No such file or directory

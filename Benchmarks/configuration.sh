@@ -5,6 +5,12 @@ export TRACE_DIR=$LLAMA2_PATH/Benchmarks/traces
 mkdir -p $BENCHMARK_LOG
 mkdir -p $OUTPUT_PATH
 mkdir -p $TRACE_DIR
+
+export LIBOMP_DIR=/scratch/nas/3/erwinm/libomp
+export LD_LIBRARY_PATH=$LIBOMP_DIR/lib:$LD_LIBRARY_PATH
+export LIBRARY_PATH=$LIBOMP_DIR/lib:$LIBRARY_PATH
+export CPATH=$LIBOMP_DIR/include:$CPATH
+
 export PROMPT="One day, Lily met a Shoggoth"
 export TOKENS=128
 export TEMP=0.8

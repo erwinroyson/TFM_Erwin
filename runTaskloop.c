@@ -194,7 +194,7 @@ void rmsnorm(float* o, float* x, float* weight, int size) {
     // calculate sum of squares
     float ss = 0.0f;
 
-    #pragma omp taskloop default(none) firstprivate(x) reduction(+:ss)
+    // #pragma omp taskloop default(none) firstprivate(x) reduction(+:ss)
     for (int j = 0; j < size; j++) {
         ss += x[j] * x[j];
     }
@@ -203,7 +203,7 @@ void rmsnorm(float* o, float* x, float* weight, int size) {
     ss += 1e-5f;
     ss = 1.0f / sqrtf(ss);
 
-    #pragma omp taskloop default(none) firstprivate(ss, size, x, o, weight)
+    // #pragma omp taskloop default(none) firstprivate(ss, size, x, o, weight)
     for (int j = 0; j < size; j++) {
         o[j] = weight[j] * (ss * x[j]);
     }
@@ -273,28 +273,22 @@ void matmultwo(float* xout, float* x, float* w1, float* w2, int n, int d) {
 }
 
 void matmulthree(float* xout1, float* xout2, float* xout3, float* x, float* w1, float* w2, float* w3, int n, int d){
-    int max_idx = (n > d) ? n : d;
+    // int max_idx = (n > d) ? n : d;
 
     #pragma omp taskloop default(none) \
-        firstprivate(n, d, max_idx) \
+        firstprivate(n, d) \
         shared(xout1, xout2, xout3, x, w1, w2, w3)
-    for (int i = 0; i < max_idx; i++) {
-        {
-            float val1 = 0.0f, val2 = 0.0f, val3 = 0.0f;
-            for (int j = 0; j < n; j++) {
-                float xj = x[j];
-                if (i < n) val1 += w1[i * n + j] * xj;
-                if (i < d) {
-                    val2 += w2[i * n + j] * xj;
-                    val3 += w3[i * n + j] * xj;
-                }
-            }
-            if (i < n) xout1[i] = val1;
-            if (i < d) {
-                xout2[i] = val2;
-                xout3[i] = val3;
-            }
+    for (int i = 0; i < d; i++) {
+        float val1 = 0.0f, val2 = 0.0f, val3 = 0.0f;
+        for (int j = 0; j < n; j++) {
+            float xj = x[j];
+            val1 += w1[i * n + j] * xj;
+            val2 += w2[i * n + j] * xj;
+            val3 += w3[i * n + j] * xj;
         }
+        xout1[i] = val1;
+        xout2[i] = val2;
+        xout3[i] = val3;
     }
 }
 
@@ -330,13 +324,13 @@ float* forward(Transformer* transformer, int token, int pos, int dim, int kv_dim
 
         // copy the token embedding into x
         float* content_row = w->token_embedding_table + token * dim;
-        // memcpy(x, content_row, dim*sizeof(*x));
+        memcpy(x, content_row, dim*sizeof(*x));
 
         //Loop instead of memcpy - Erwin
-        #pragma omp taskloop default(none) firstprivate(dim) shared(x, content_row)
-        for (int i = 0; i < dim; i++) {
-            x[i] = content_row[i];
-        }
+        // #pragma omp taskloop default(none) firstprivate(dim) shared(x, content_row)
+        // for (int i = 0; i < dim; i++) {
+        //     x[i] = content_row[i];
+        // }
 
         // forward all the layers
         for(unsigned long long l = 0; l < p->n_layers; l++) {

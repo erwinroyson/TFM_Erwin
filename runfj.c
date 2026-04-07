@@ -106,6 +106,27 @@ void malloc_run_state(RunState* s, Config* p) {
 
 }
 
+/*void malloc_run_state(RunState* s, Config* p) {
+    // we calloc instead of malloc to keep valgrind happy
+    int kv_dim = (p->dim * p->n_kv_heads) / p->n_heads;
+    s->x = calloc(p->dim, sizeof(float));
+    s->xb = calloc(p->dim, sizeof(float));
+    s->xb2 = calloc(p->dim, sizeof(float));
+    s->hb = calloc(p->hidden_dim, sizeof(float));
+    s->hb2 = calloc(p->hidden_dim, sizeof(float));
+    s->q = calloc(p->dim, sizeof(float));
+    s->key_cache = calloc(p->n_layers * p->seq_len * kv_dim, sizeof(float));
+    s->value_cache = calloc(p->n_layers * p->seq_len * kv_dim, sizeof(float));
+    s->att = calloc(p->n_heads * p->seq_len, sizeof(float));
+    s->logits = calloc(p->vocab_size, sizeof(float));
+    // ensure all mallocs went fine
+    if (!s->x || !s->xb || !s->xb2 || !s->hb || !s->hb2 || !s->q
+     || !s->key_cache || !s->value_cache || !s->att || !s->logits) {
+        fprintf(stderr, "malloc failed!\n");
+        exit(EXIT_FAILURE);
+    }
+}*/
+
 void free_run_state(RunState* s) {
     free(s->x);
     free(s->xb);
@@ -189,7 +210,7 @@ void free_transformer(Transformer* t) {
 
 // ----------------------------------------------------------------------------
 // neural net blocks; the dynamics of the Transformer
-
+/*
 void rmsnorm(float* o, float* x, float* weight, int size) {
     // calculate sum of squares
     float ss = 0.0f;
@@ -210,6 +231,21 @@ void rmsnorm(float* o, float* x, float* weight, int size) {
         for (int j = 0; j < size; j++) {
             o[j] = weight[j] * (ss * x[j]);
         }
+    }
+}
+*/
+void rmsnorm(float* o, float* x, float* weight, int size) {
+    // calculate sum of squares
+    float ss = 0.0f;
+    for (int j = 0; j < size; j++) {
+        ss += x[j] * x[j];
+    }
+    ss /= size;
+    ss += 1e-5f;
+    ss = 1.0f / sqrtf(ss);
+    // normalize and scale
+    for (int j = 0; j < size; j++) {
+        o[j] = weight[j] * (ss * x[j]);
     }
 }
 
@@ -278,24 +314,20 @@ void matmultwo(float* xout, float* x, float* w1, float* w2, int n, int d) {
 
 void matmulthree(float* xout1, float* xout2, float* xout3, float* x, float* w1, float* w2, float* w3, int n, int d){
     
-    int max_idx = (n > d) ? n : d;
+    // int max_idx = (n > d) ? n : d;
 
     #pragma omp parallel for
-    for (int i = 0; i < max_idx; i++) {
+    for (int i = 0; i < d; i++) {
         float val1 = 0.0f, val2 = 0.0f, val3 = 0.0f;
         for (int j = 0; j < n; j++) {
             float xj = x[j];
-            if (i < n) val1 += w1[i * n + j] * xj;
-            if (i < d) {
-                val2 += w2[i * n + j] * xj;
-                val3 += w3[i * n + j] * xj;
-            }
+            val1 += w1[i * n + j] * xj;
+            val2 += w2[i * n + j] * xj;
+            val3 += w3[i * n + j] * xj;
         }
-        if (i < n) xout1[i] = val1;
-        if (i < d) {
-            xout2[i] = val2;
-            xout3[i] = val3;
-        }
+        xout1[i] = val1;
+        xout2[i] = val2;
+        xout3[i] = val3;
     }
 }
 
@@ -318,7 +350,7 @@ void ropeEncoding(RunState* s, int head_size, int pos, int dim, int kv_dim) {
     }
 }
 
-float* forward(Transformer* transformer, int token, int pos, int dim, int kv_dim, int hidden_dim, int head_size, int inv_kv_mul, float inv_sqrt_head) {
+float* forward(Transformer* transformer, int token, int pos, int dim, int kv_dim, int hidden_dim, int head_size, int kv_mul, float inv_sqrt_head) {
 
     // a few convenience variables
     Config* p = &transformer->config;
@@ -328,13 +360,13 @@ float* forward(Transformer* transformer, int token, int pos, int dim, int kv_dim
 
     // copy the token embedding into x
     float* content_row = w->token_embedding_table + token * dim;
-    // memcpy(x, content_row, dim*sizeof(*x));
+    memcpy(x, content_row, dim*sizeof(*x));
 
     //Loop instead of memcpy - Erwin
-    #pragma omp parallel for
-    for (int i = 0; i < dim; i++) {
-        x[i] = content_row[i];
-    }
+    // #pragma omp parallel for
+    // for (int i = 0; i < dim; i++) {
+    //     x[i] = content_row[i];
+    // }
 
     // forward all the layers
     for(unsigned long long l = 0; l < p->n_layers; l++) {
@@ -357,11 +389,11 @@ float* forward(Transformer* transformer, int token, int pos, int dim, int kv_dim
             // attention scores for this head
             float* att = s->att + h * p->seq_len;
 
-            int keyValueHead = h * inv_kv_mul;
+            // int keyValueHead = h * inv_kv_mul;
 
             for (int t = 0; t <= pos; t++) {
                 // get the key vector for this head and at this timestep
-                float* k = s->key_cache + loff + t * kv_dim + keyValueHead * head_size;
+                float* k = s->key_cache + loff + t * kv_dim + (h / kv_mul) * head_size;
                 // calculate the attention score as the dot product of q and k
                 float score = 0.0f;
                 for (int i = 0; i < head_size; i++) {
@@ -380,7 +412,7 @@ float* forward(Transformer* transformer, int token, int pos, int dim, int kv_dim
 
             for (int t = 0; t <= pos; t++) {
                 // get the value vector for this head and at this timestep
-                float* v = s->value_cache + loff + t * kv_dim + keyValueHead * head_size;
+                float* v = s->value_cache + loff + t * kv_dim + (h / kv_mul) * head_size;
                 // get the attention weight for this timestep
                 float a = att[t];
                 // accumulate the weighted value into xb
@@ -802,11 +834,11 @@ void generate(Transformer *transformer, Tokenizer *tokenizer, Sampler *sampler, 
     int hidden_dim =  p->hidden_dim;
     int head_size = dim / p->n_heads;
     float inv_sqrt_head = 1.0f / sqrtf(head_size);
-    int inv_kv_mul = 1 / kv_mul;
+    // float inv_kv_mul = 1 / kv_mul;
     while (pos < steps) {
 
         // forward the transformer to get logits for the next token
-        float* logits = forward(transformer, token, pos, dim, kv_dim, hidden_dim, head_size, inv_kv_mul, inv_sqrt_head);
+        float* logits = forward(transformer, token, pos, dim, kv_dim, hidden_dim, head_size, kv_mul, inv_sqrt_head);
 
         // advance the state machine
         if (pos < num_prompt_tokens - 1) {
@@ -933,8 +965,8 @@ void chat(Transformer *transformer, Tokenizer *tokenizer, Sampler *sampler,
         int hidden_dim =  p->hidden_dim;
         int head_size = dim / p->n_heads;
         float inv_sqrt_head = 1.0f / sqrtf(head_size);
-        int inv_kv_mul = 1 / kv_mul;
-        float* logits = forward(transformer, token, pos, dim, kv_dim, hidden_dim, head_size, inv_kv_mul, inv_sqrt_head);
+        //int inv_kv_mul = 1 / kv_mul;
+        float* logits = forward(transformer, token, pos, dim, kv_dim, hidden_dim, head_size, kv_mul, inv_sqrt_head);
         next = sample(sampler, logits);
         pos++;
 

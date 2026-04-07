@@ -9,8 +9,7 @@
 #SBATCH --time=00:30:00 
 #SBATCH --mem=64G
 
-#export MODEL_NAME="stories15M.bin"
-export MODEL_NAME="stories42M.bin"
+export MODEL_NAME="stories15M.bin"
 #export MODEL_NAME="stories110M.bin"
 #export MODEL_NAME="llama2_7b.bin"
 export NUM_CORES=$SLURM_CPUS_PER_TASK
