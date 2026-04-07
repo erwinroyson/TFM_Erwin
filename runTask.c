@@ -362,7 +362,6 @@ float* forward(Transformer* transformer, int token, int pos, int dim, int kv_dim
     TransformerWeights* w = &transformer->weights;
     RunState* s = &transformer->state;
     float *x = s->x;
-    // int num_chunks_x = (dim + chunk_size_dim - 1) / chunk_size_dim;
 
     // copy the token embedding into x
     float* content_row = w->token_embedding_table + token * dim;
@@ -371,7 +370,6 @@ float* forward(Transformer* transformer, int token, int pos, int dim, int kv_dim
                      depend(iterator(int idx=0:num_chunks_x), out: x[idx*chunk_size_dim : chunk_size_dim]) \
                      firstprivate(content_row, dim, x, num_chunks_x)
     memcpy(x, content_row, dim*sizeof(*x));
-    // #pragma omp taskwait
     // forward all the layers
     for(unsigned long long l = 0; l < p->n_layers; l++) {
         // attention rmsnorm
@@ -380,7 +378,6 @@ float* forward(Transformer* transformer, int token, int pos, int dim, int kv_dim
                          depend(iterator(int idx=0:num_chunks_x), out: s->xb[idx*chunk_size_dim : chunk_size_dim]) \
                          firstprivate(l, dim, s, x, w, num_chunks_x)
         rmsnorm(s->xb, x, w->rms_att_weight + l*dim, dim);
-        // #pragma omp taskwait
 
         // key and value point to the kv cache
         int loff = l * p->seq_len * kv_dim; // kv cache layer offset for convenience
@@ -393,7 +390,6 @@ float* forward(Transformer* transformer, int token, int pos, int dim, int kv_dim
 
         //RoPE Encoding
         ropeEncoding(s->q, cur_k, head_size, pos, dim, kv_dim);
-        // #pragma omp taskwait
 
         // multihead attention. iterate over all heads
         for (int h = 0; h < p->n_heads; h++) {
@@ -440,10 +436,8 @@ float* forward(Transformer* transformer, int token, int pos, int dim, int kv_dim
                 }
             }
         }
-        // #pragma omp taskwait
         // final matmul to get the output of the attention
         matmulone(x, s->xb, w->wo + l*dim*dim, dim, dim, p->n_heads, head_size, 1);
-        // #pragma omp taskwait
         
         // ffn rmsnorm
         #pragma omp task default(none) \
@@ -451,23 +445,16 @@ float* forward(Transformer* transformer, int token, int pos, int dim, int kv_dim
                          depend(iterator(int idx=0:num_chunks_x), out: s->xb[idx*chunk_size_dim : chunk_size_dim]) \
                          firstprivate(l, dim, s, x, w, num_chunks_x)
         rmsnorm(s->xb, x, w->rms_ffn_weight + l*dim, dim);
-        // #pragma omp taskwait
         matmultwo(s->hb, s->xb, w->w1 + l*dim*hidden_dim, w->w3 + l*dim*hidden_dim, dim, hidden_dim);
         // final matmul to get the output of the ffn
-        // #pragma omp taskwait
         matmulone(x, s->hb, w->w2 + l*dim*hidden_dim, hidden_dim, dim, p->n_heads, head_size, 0);
-
-        // #pragma omp taskwait
     }
-    // #pragma omp taskwait
     // final rmsnorm
     #pragma omp task default(none) \
                      depend(iterator(int idx=0:num_chunks_x), inout: x[idx*chunk_size_dim : chunk_size_dim]) \
                      firstprivate(dim, x, w, num_chunks_x)
     rmsnorm(x, x, w->rms_final_weight, dim);
-    // #pragma omp taskwait
     // classifier into logits
-    // fprintf(stderr, " Vocab Size is = %d \n", p->vocab_size);
     matmul(s->logits, x, w->wcls, p->dim, p->vocab_size);
 
     #pragma omp taskwait
