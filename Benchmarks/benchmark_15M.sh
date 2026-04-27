@@ -5,30 +5,31 @@
 #SBATCH --nodes=1
 #SBATCH --nodelist=sert-2203
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=128
+#SBATCH --cpus-per-task=32
 #SBATCH --time=02:00:00
 #SBATCH --mem=64G
 #SBATCH --exclusive
 
 
-export MODEL_NAME="stories15M.bin"
+#export MODEL_NAME="stories15M.bin"
 #export MODEL_NAME="stories110M.bin"
-#export MODEL_NAME="llama2_7b.bin"
+export MODEL_NAME="llama2_7b.bin"
 echo "Model: $MODEL_NAME"
 echo "Cores: $NUM_CORES"
 
 source /scratch/nas/3/erwinm/llama2.c/Benchmarks/configuration.sh
 
 # Configuration
-thread_counts=(1 2 4 8 16 32 64 128)
+thread_counts=(1 2 4 8 16 32)
 iterations=11
-versions=("runo" "runfj" "runTaskloop" "runTaskloop2")
-labels=("Original" "Fork Join" "Taskloop" "Taskloop NumThreads")
+versions=("runTask")
+labels=("V5")
 
 # Build and Run
 make clean
 make runo
 make runfj
+make runTask
 make runTaskloop
 make runTaskloop2
 
@@ -41,7 +42,7 @@ do
     export OMP_NUM_THREADS=$threads
 
     # Determine NUMA binding based on thread count
-    if [ "$threads" -eq 128 ]; then
+    if [ "$threads" -eq 32 ]; then
         BIND_OPTS="--cpunodebind=0,1 --membind=0,1"
     else
         BIND_OPTS="--cpunodebind=1 --membind=1"

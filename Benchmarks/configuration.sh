@@ -16,9 +16,11 @@ export TOKENS=128
 export TEMP=0.8
 cd $LLAMA2_PATH
 #source /scratch/nas/3/erwinm/extrae/etc/extrae.sh
+source /scratch/nas/3/erwinm/llama2.c/Benchmarks/load_ompss2.sh
 source /scratch/nas/3/hcenteno/usr/extrae/etc/extrae.sh
 
 export EXTRAE_CONFIG_FILE="/scratch/nas/3/erwinm/llama2.c/Benchmarks/extrae.xml"
+export KMP_TASK_HELPER_MAX=1000000
 export OMP_NUM_THREADS=$NUM_CORES
 export MKL_NUM_THREADS=$NUM_CORES
 export MKL_DEBUG_CPU_TYPE=5

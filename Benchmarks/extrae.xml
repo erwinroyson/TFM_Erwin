@@ -13,7 +13,7 @@
     <!-- Track OpenMP lock operations -->
     <locks enabled="no" />
     <!-- Track OpenMP taskloop constructs -->
-    <taskloop enabled="yes" />
+    <taskloop enabled="no" />
     <!-- Collect performance counters at OpenMP events -->
     <counters enabled="yes" />
   </openmp>

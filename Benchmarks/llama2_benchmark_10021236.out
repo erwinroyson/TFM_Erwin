@@ -1,6 +1,0 @@
-stories15M.bin
-4
-rm -f runseq runo runfj runTask runmkl runTaskloop runTaskloop2
-clang runTask.c -o runTask -O3 -ffast-math -march=native -fopenmp=libomp -fno-omit-frame-pointer -finstrument-functions -rdynamic -Wl,--export-dynamic -Wall -Wextra -fstrict-aliasing -funroll-loops -fomit-frame-pointer -lm
-Runtime: 0.142000 s, Tokens/s: 894.366197
-✅ Benchmark completed.
