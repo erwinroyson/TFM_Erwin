@@ -192,15 +192,41 @@ void free_transformer(Transformer* t) {
 
 void rmsnorm(float* o, float* x, float* weight, int size) {
     // calculate sum of squares
-    float ss = 0.0f;
-    for (int j = 0; j < size; j++) {
-        ss += x[j] * x[j];
+    #pragma omp task default(none) \
+                     depend(iterator(int idx=0:num_chunks_x), in: x[idx*chunk_size_dim : chunk_size_dim]) \
+                     depend(iterator(int idx=0:num_chunks_x), out: o[idx*chunk_size_dim : chunk_size_dim]) \
+                     firstprivate(size, o, x, weight)
+    {
+        float ss = 0.0f;
+        for (int j = 0; j < size; j++) {
+            ss += x[j] * x[j];
+        }
+        ss /= size;
+        ss += 1e-5f;
+        ss = 1.0f / sqrtf(ss);
+        for (int j = 0; j < size; j++) {
+            o[j] = weight[j] * (ss * x[j]);
+        }
     }
-    ss /= size;
-    ss += 1e-5f;
-    ss = 1.0f / sqrtf(ss);
-    for (int j = 0; j < size; j++) {
-        o[j] = weight[j] * (ss * x[j]);
+}
+
+void rmsnormxb(float* o, float* x, float* weight, int size, int num_chunks, int head_size) {
+    // calculate sum of squares
+    #pragma omp task default(none) \
+                     depend(iterator(int idx=0:num_chunks_x), in: x[idx*chunk_size_dim : chunk_size_dim]) \
+                     depend(iterator(int idx=0:num_chunks), out: o[idx*head_size : head_size]) \
+                     firstprivate(size, o, x, weight)
+    {
+        float ss = 0.0f;
+        for (int j = 0; j < size; j++) {
+            ss += x[j] * x[j];
+        }
+        ss /= size;
+        ss += 1e-5f;
+        ss = 1.0f / sqrtf(ss);
+        for (int j = 0; j < size; j++) {
+            o[j] = weight[j] * (ss * x[j]);
+        }
     }
 }
 
@@ -233,10 +259,10 @@ void matmul(float* xout, float* x, float* w, int n, int d) {
         int actual_c = (i + chunk_size_dim > d) ? (d - i) : chunk_size_dim;
 
         #pragma omp task default(none) \
-                         depend(iterator(int idx=0:num_chunks_x), in: x[idx*chunk_size_dim:chunk_size_dim]) \
+                         depend(iterator(int idx=0:num_chunks_x), in: x[idx*actual_c:actual_c]) \
                          depend(in: w[i*n : actual_c*n]) \
                          depend(out: xout[i : actual_c]) \
-                         firstprivate(i, actual_c, d, xout, x, w, n, num_chunks_x)
+                         firstprivate(i, actual_c, d, xout, x, w, n)
         {
             for (int row = i; row < i + actual_c; row++) {
                 float val = 0.0f;
@@ -251,20 +277,20 @@ void matmul(float* xout, float* x, float* w, int n, int d) {
 }
 
 
-void matmulone(float* xout, float* x, float* w, int n, int d, int p, int head_size, int flag) {
+void matmulone(float* xout, float* x, float* w, int n, int d, int num_chunks, int chunk_size) {
     // W (d,n) @ x (n,) -> xout (d,)
     // by far the most amount of time is spent inside this little function
-    int chunk_size = flag ? head_size : chunk_size_dim;
-    int md_it = flag? p : num_chunks_hidden;
+    // int chunk_size = flag ? head_size : chunk_size_dim;
+    // int md_it = flag? num_chunks_x : num_chunks_hidden;
 
     for (int i = 0; i < d; i += chunk_size_dim) {
         int actual_c = (i + chunk_size_dim > d) ? (d - i) : chunk_size_dim;
 
         #pragma omp task default(none) \
-                         depend(iterator(int idx=0:md_it), in: x[idx*chunk_size:chunk_size]) \
+                         depend(iterator(int idx=0:num_chunks), in: x[idx*chunk_size:chunk_size]) \
                          depend(in: w[i*n : actual_c*n]) \
                          depend(inout: xout[i:actual_c]) \
-                         firstprivate(i, actual_c, d, xout, x, w, n, p, num_chunks_hidden)
+                         firstprivate(i, actual_c, d, xout, x, w, n)
         {
             for (int row = i; row < i + actual_c; row++) {
                 float val = 0.0f;
@@ -276,16 +302,16 @@ void matmulone(float* xout, float* x, float* w, int n, int d, int p, int head_si
     }
 }
 
-void matmultwo(float* xout, float* x, float* w1, float* w2, int n, int d) {
+void matmultwo(float* xout, float* x, float* w1, float* w2, int n, int d, int num_chunks, int head_size) {
 
     for (int i = 0; i < d; i += chunk_size_dim) {
         int actual_c = (i + chunk_size_dim > d) ? (d - i) : chunk_size_dim;
 
         #pragma omp task default(none) \
-                         depend(iterator(int idx=0:num_chunks_x), in: x[idx*chunk_size_dim:chunk_size_dim]) \
+                         depend(iterator(int idx=0:num_chunks), in: x[idx*head_size:head_size]) \
                          depend(in: w1[i*n : actual_c*n], w2[i*n : actual_c*n]) \
                          depend(out: xout[i:actual_c]) \
-                         firstprivate(i, actual_c, d, n, xout, x, w1, w2, num_chunks_x)
+                         firstprivate(i, actual_c, d, n, xout, x, w1, w2)
         {
             for (int row = i; row < i + actual_c; row++) {
                 float val1 = 0.0f, val2 = 0.0f;
@@ -305,15 +331,15 @@ void matmultwo(float* xout, float* x, float* w1, float* w2, int n, int d) {
     }
 }
 
-void matmulthree(float* xout1, float* xout2, float* xout3, float* x, float* w1, float* w2, float* w3, int n, int d){
+void matmulthree(float* xout1, float* xout2, float* xout3, float* x, float* w1, float* w2, float* w3, int n, int d, int num_chunks, int head_size){
     for (int i = 0; i < d; i += chunk_size_dim) {
         int actual_c = (i + chunk_size_dim > d) ? (d - i) : chunk_size_dim;
 
             #pragma omp task default(none) \
-                            depend(iterator(int idx=0:num_chunks_x), in: x[idx*chunk_size_dim:chunk_size_dim]) \
+                            depend(iterator(int idx=0:num_chunks), in: x[idx*head_size:head_size]) \
                             depend(in: w1[i*n: actual_c*n], w2[i*n : actual_c*n], w3[i*n : actual_c*n]) \
                             depend(out: xout1[i : actual_c], xout2[i : actual_c], xout3[i : actual_c]) \
-                            firstprivate(i, actual_c, x, n, w1, w2, w3, xout1, xout2, xout3, num_chunks_x)
+                            firstprivate(i, actual_c, x, n, w1, w2, w3, xout1, xout2, xout3)
             {
             for (int row = i; row < i + actual_c; row++) {
                 float v1 = 0, v2 = 0, v3 = 0;
@@ -334,7 +360,7 @@ void ropeEncoding(float* q, float* k, int head_size, int pos, int dim, int kv_di
     #pragma omp task default(none) \
                      depend(iterator(int idx=0:num_chunks_x), inout: q[idx*chunk_size_dim : chunk_size_dim]) \
                      depend(iterator(int idx=0:num_chunks_k), inout: k[idx*chunk_size_dim : chunk_size_dim]) \
-                     firstprivate(dim, kv_dim, head_size, pos, q, k, num_chunks_x)
+                     firstprivate(dim, kv_dim, head_size, pos, q, k)
     {
         for (int i = 0; i < dim; i+=2) {
             int head_dim = i % head_size;
@@ -373,11 +399,7 @@ float* forward(Transformer* transformer, int token, int pos, int dim, int kv_dim
     // forward all the layers
     for(unsigned long long l = 0; l < p->n_layers; l++) {
         // attention rmsnorm
-        #pragma omp task default(none) \
-                         depend(iterator(int idx=0:num_chunks_x), in: x[idx*chunk_size_dim : chunk_size_dim]) \
-                         depend(iterator(int idx=0:num_chunks_x), out: s->xb[idx*chunk_size_dim : chunk_size_dim]) \
-                         firstprivate(l, dim, s, x, w, num_chunks_x)
-        rmsnorm(s->xb, x, w->rms_att_weight + l*dim, dim);
+        rmsnormxb(s->xb, x, w->rms_att_weight + l*dim, dim, p->n_heads, head_size);
 
         // key and value point to the kv cache
         int loff = l * p->seq_len * kv_dim; // kv cache layer offset for convenience
@@ -386,7 +408,7 @@ float* forward(Transformer* transformer, int token, int pos, int dim, int kv_dim
         float* cur_k = s->key_cache + loff + pos * kv_dim;
         float* cur_v = s->value_cache + loff + pos * kv_dim;
 
-        matmulthree(s->q, cur_k, cur_v, s->xb, w->wq + l*dim*dim, w->wk + l*dim*kv_dim, w->wv + l*dim*kv_dim, dim, kv_dim);
+        matmulthree(s->q, cur_k, cur_v, s->xb, w->wq + l*dim*dim, w->wk + l*dim*kv_dim, w->wv + l*dim*kv_dim, dim, kv_dim, p->n_heads, head_size);
 
         //RoPE Encoding
         ropeEncoding(s->q, cur_k, head_size, pos, dim, kv_dim);
@@ -395,7 +417,7 @@ float* forward(Transformer* transformer, int token, int pos, int dim, int kv_dim
         for (int h = 0; h < p->n_heads; h++) {
             #pragma omp task default(none) \
                              depend(iterator(int idx=0:num_chunks_x), in: s->q[idx*chunk_size_dim : chunk_size_dim]) \
-                             depend(in: cur_k[0:kv_dim]) \
+                             depend(iterator(int idx=0:num_chunks_x), in: cur_k[idx*chunk_size_dim : chunk_size_dim]) \
                              depend(out: s->xb[h*head_size:head_size]) \
                              firstprivate(h, head_size, pos, kv_mul, loff, kv_dim, inv_sqrt_head, s, p, num_chunks_x)
             {
@@ -437,22 +459,22 @@ float* forward(Transformer* transformer, int token, int pos, int dim, int kv_dim
             }
         }
         // final matmul to get the output of the attention
-        matmulone(x, s->xb, w->wo + l*dim*dim, dim, dim, p->n_heads, head_size, 1);
+        matmulone(x, s->xb, w->wo + l*dim*dim, dim, dim, p->n_heads, head_size);
         
         // ffn rmsnorm
-        #pragma omp task default(none) \
-                         depend(iterator(int idx=0:num_chunks_x), in: x[idx*chunk_size_dim : chunk_size_dim]) \
-                         depend(iterator(int idx=0:num_chunks_x), out: s->xb[idx*chunk_size_dim : chunk_size_dim]) \
-                         firstprivate(l, dim, s, x, w, num_chunks_x)
-        rmsnorm(s->xb, x, w->rms_ffn_weight + l*dim, dim);
-        matmultwo(s->hb, s->xb, w->w1 + l*dim*hidden_dim, w->w3 + l*dim*hidden_dim, dim, hidden_dim);
+        // #pragma omp task default(none) \
+        //                  depend(iterator(int idx=0:num_chunks_x), in: x[idx*chunk_size_dim : chunk_size_dim]) \
+        //                  depend(iterator(int idx=0:num_chunks_x), out: s->xb[idx*chunk_size_dim : chunk_size_dim]) \
+        //                  firstprivate(l, dim, s, x, w, num_chunks_x)
+        rmsnormxb(s->xb, x, w->rms_ffn_weight + l*dim, dim, p->n_heads, head_size);
+        matmultwo(s->hb, s->xb, w->w1 + l*dim*hidden_dim, w->w3 + l*dim*hidden_dim, dim, hidden_dim, p->n_heads, head_size);
         // final matmul to get the output of the ffn
-        matmulone(x, s->hb, w->w2 + l*dim*hidden_dim, hidden_dim, dim, p->n_heads, head_size, 0);
+        matmulone(x, s->hb, w->w2 + l*dim*hidden_dim, hidden_dim, dim, num_chunks_hidden, chunk_size_dim);
     }
     // final rmsnorm
-    #pragma omp task default(none) \
-                     depend(iterator(int idx=0:num_chunks_x), inout: x[idx*chunk_size_dim : chunk_size_dim]) \
-                     firstprivate(dim, x, w, num_chunks_x)
+    // #pragma omp task default(none) \
+    //                  depend(iterator(int idx=0:num_chunks_x), inout: x[idx*chunk_size_dim : chunk_size_dim]) \
+    //                  firstprivate(dim, x, w)
     rmsnorm(x, x, w->rms_final_weight, dim);
     // classifier into logits
     matmul(s->logits, x, w->wcls, p->dim, p->vocab_size);
@@ -557,7 +579,6 @@ void encode(Tokenizer* t, char *text, int8_t bos, int8_t eos, int *tokens, int *
     if (t->sorted_vocab == NULL) {
         // lazily malloc and sort the vocabulary
         t->sorted_vocab = malloc(t->vocab_size * sizeof(TokenIndex));
-        #pragma omp parallel for //Parallelised - Erwin
         for (int i = 0; i < t->vocab_size; i++) {
             t->sorted_vocab[i].str = t->vocab[i];
             t->sorted_vocab[i].id = i;
@@ -797,7 +818,6 @@ int sample(Sampler* sampler, float* logits) {
         next = sample_argmax(logits, sampler->vocab_size);
     } else {
         // apply the temperature to the logits
-        #pragma omp parallel for //Parallelized - Erwin
         for (int q=0; q<sampler->vocab_size; q++) { logits[q] /= sampler->temperature; }
         // apply softmax to the logits to get the probabilities for next token
         softmax(logits, sampler->vocab_size);
@@ -857,6 +877,7 @@ void generate(Transformer *transformer, Tokenizer *tokenizer, Sampler *sampler, 
     num_chunks_x = (dim + chunk_size_dim - 1) / chunk_size_dim;
     num_chunks_hidden = (hidden_dim + chunk_size_dim - 1) / chunk_size_dim;
     num_chunks_k = (kv_dim + chunk_size_dim - 1) / chunk_size_dim;
+    // fprintf(stderr, "layers = %d, seq_len = %d, vocab_size = %d",p->n_layers,p->seq_len,p->vocab_size);
     #pragma omp parallel 
     #pragma omp single
     while (pos < steps) {
@@ -1028,7 +1049,7 @@ void error_usage() {
 
 int main(int argc, char *argv[]) {
 
-    num_threads = omp_get_max_threads();
+    num_threads = 1 * omp_get_max_threads();
 
     // default parameters
     char *checkpoint_path = NULL;  // e.g. out/model.bin

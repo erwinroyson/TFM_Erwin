@@ -210,30 +210,7 @@ void free_transformer(Transformer* t) {
 
 // ----------------------------------------------------------------------------
 // neural net blocks; the dynamics of the Transformer
-/*
-void rmsnorm(float* o, float* x, float* weight, int size) {
-    // calculate sum of squares
-    float ss = 0.0f;
-    #pragma omp parallel
-    {
-        #pragma omp for reduction(+:ss)
-        for (int j = 0; j < size; j++) {
-            ss += x[j] * x[j];
-        }
-        #pragma omp single
-        {
-            ss /= size;
-            ss += 1e-5f;
-            ss = 1.0f / sqrtf(ss);
-        }
-        // normalize and scale
-        #pragma omp for 
-        for (int j = 0; j < size; j++) {
-            o[j] = weight[j] * (ss * x[j]);
-        }
-    }
-}
-*/
+
 void rmsnorm(float* o, float* x, float* weight, int size) {
     // calculate sum of squares
     float ss = 0.0f;
@@ -539,7 +516,6 @@ void encode(Tokenizer* t, char *text, int8_t bos, int8_t eos, int *tokens, int *
     if (t->sorted_vocab == NULL) {
         // lazily malloc and sort the vocabulary
         t->sorted_vocab = malloc(t->vocab_size * sizeof(TokenIndex));
-        #pragma omp parallel for //Parallelised - Erwin
         for (int i = 0; i < t->vocab_size; i++) {
             t->sorted_vocab[i].str = t->vocab[i];
             t->sorted_vocab[i].id = i;
@@ -779,7 +755,6 @@ int sample(Sampler* sampler, float* logits) {
         next = sample_argmax(logits, sampler->vocab_size);
     } else {
         // apply the temperature to the logits
-        #pragma omp parallel for //Parallelized - Erwin
         for (int q=0; q<sampler->vocab_size; q++) { logits[q] /= sampler->temperature; }
         // apply softmax to the logits to get the probabilities for next token
         softmax(logits, sampler->vocab_size);
